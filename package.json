@@ -1,0 +1,52 @@
+{
+  "name": "novas-launcher",
+  "version": "1.0.0",
+  "description": "Forest-themed Minecraft launcher for Cheese Man One Year",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "icon": "node build/make-icon.js",
+    "dist": "electron-builder --win portable nsis"
+  },
+  "author": "Nova",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "adm-zip": "^0.6.1",
+    "msmc": "^5.0.5"
+  },
+  "productName": "Nova's Launcher",
+  "build": {
+    "appId": "com.nova.launcher",
+    "productName": "Novas Launcher",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        "portable",
+        "nsis"
+      ],
+      "signAndEditExecutable": true
+    },
+    "portable": {
+      "artifactName": "NovasLauncher-Portable.exe"
+    },
+    "nsis": {
+      "artifactName": "NovasLauncher-Setup.exe",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Nova's Launcher"
+    }
+  }
+}
