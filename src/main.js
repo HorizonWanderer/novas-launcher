@@ -4,6 +4,8 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 
 app.setName("Nova's Launcher");
+// dev runs with their own data root get their own Electron profile, so they never collide with an installed copy
+if (process.env.NOVA_ROOT) app.setPath('userData', path.join(process.env.NOVA_ROOT, '.electron'));
 if (!app.requestSingleInstanceLock()) app.quit();
 
 const paths = require('./core/paths');
@@ -16,6 +18,7 @@ const mods = require('./core/mods');
 const minecraft = require('./core/minecraft');
 const { ensureJava } = require('./core/java');
 const { PACK_REPO } = require('./core/source');
+const { tag, isNetwork } = require('./core/errors');
 
 let win;
 let game = null; // running child process
@@ -24,16 +27,26 @@ let busy = false;
 function send(ch, data) {
   if (win && !win.isDestroyed()) win.webContents.send(ch, data);
 }
-const progress = (stage, done = 0, total = 0) => send('progress', { stage, done, total });
+let lastProg = 0;
+const progress = (stage, done = 0, total = 0) => {
+  const now = Date.now();
+  // keep IPC calm during thousands of tiny downloads; always pass stage changes and the final tick
+  if (stage && done < total && now - lastProg < 80 && done > 0) return;
+  lastProg = now;
+  send('progress', { stage, done, total });
+};
 const log = line => send('log', line);
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1260, height: 800, minWidth: 1020, minHeight: 680,
+    width: 1260, height: 800, minWidth: 1020, minHeight: 680, title: "Nova's Launcher",
     frame: false, backgroundColor: '#07140d', show: false,
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false },
   });
+  if (process.env.NOVA_SIZE) { const [w, h] = process.env.NOVA_SIZE.split('x').map(Number); win.setContentSize(w, h); }
+  win.on('maximize', () => send('win:max', true));
+  win.on('unmaximize', () => send('win:max', false));
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => win.show());
   // dev helper: NOVA_SHOT=<file.png> [NOVA_VIEW=mods] captures the window and quits
@@ -64,7 +77,11 @@ app.on('window-all-closed', () => app.quit());
 function handle(channel, fn) {
   ipcMain.handle(channel, async (_e, ...args) => {
     try { return { ok: true, data: await fn(...args) }; }
-    catch (e) { console.error(channel, e); return { ok: false, error: e.message || String(e) }; }
+    catch (e) {
+      console.error(channel, e);
+      // the kind rides along in the message so it survives the context bridge: "[offline] text"
+      return { ok: false, error: (e.kind ? `[${e.kind}] ` : '') + (e.message || String(e)) };
+    }
   });
 }
 
@@ -165,19 +182,31 @@ handle('game:play', () => guarded(async () => {
   } catch (e) {
     if (!state) throw e;
     log(`[Launcher] Couldn't check for modpack updates (${e.message}). Playing the installed version.`);
+    send('pack:offline', e.kind === 'offline');
   }
+
+  // Wrap file/network stages so failures say what happened; full detail goes to the Console.
+  const download = async fn => {
+    try { return await fn(); } catch (e) {
+      log(`[Launcher] ${e.stack || e.message}`);
+      if (e.kind) throw e;
+      throw isNetwork(e)
+        ? tag(e, 'offline', "You're offline. Minecraft's files can't be downloaded right now. Connect to the internet and try again.")
+        : tag(e, 'download', `Download failed: ${e.message}`);
+    }
+  };
 
   progress('Signing in', 0, 1);
   const account = await auth.launchToken();
 
   progress('Preparing Minecraft ' + state.mc, 0, 1);
-  const vanilla = await minecraft.ensureVanillaJson(state.mc);
+  const vanilla = await download(() => minecraft.ensureVanillaJson(state.mc));
   const javaMajor = vanilla.javaVersion?.majorVersion || 8;
-  const javaw = settings.javaPath || (await ensureJava(javaMajor, s => progress(s, 0, 1)));
+  const javaw = settings.javaPath || (await download(() => ensureJava(javaMajor, s => progress(s, 0, 1))));
 
   progress(`Installing ${state.loader}`, 0, 1);
-  const launchId = await minecraft.installLoader(state, javaw, progress, log);
-  const prepared = await minecraft.prepareVersion(launchId, progress);
+  const launchId = await download(() => minecraft.installLoader(state, javaw, progress, log));
+  const prepared = await download(() => minecraft.prepareVersion(launchId, progress));
 
   progress('Syncing client mods', 0, 1);
   const sync = mods.sync();

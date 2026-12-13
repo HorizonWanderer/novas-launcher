@@ -24,20 +24,26 @@
     <symbol id="i-minus" viewBox="0 0 12 12"><path d="M2 6h8"/></symbol>
     <symbol id="i-user" viewBox="0 0 24 24"><path d="M12 3a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM4 21c0-4.4 3.6-7 8-7s8 2.600 8 7z"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><path d="M12 2a5 5 0 0 1 5 5v3h2v12H5V10h2V7a5 5 0 0 1 5-5zm0 2a3 3 0 0 0-3 3v3h6V7a3 3 0 0 0-3-3z"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1 5h2v2h-2zm0 4h2v6h-2z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.500 14.500L6 12l1.400-1.400 3.100 3.100 6.100-6.100L18 9z"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 2l11 19H1zm-1 7v6h2V9zm0 8v2h2v-2z"/></symbol>
+  <symbol id="i-error" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.500 12.600L15 16l-3-3-3 3-1.500-1.400L10.600 12 7.500 9.400 9 8l3 3 3-3 1.500 1.400L13.400 12z"/></symbol>
   </defs></svg>
   <canvas id="forest"></canvas>
 
   <!-- title bar -->
   <header class="titlebar">
     <div class="brand">
-      <div class="brand-mark"><span></span><span></span><span></span></div>
-      <div class="brand-text">NOVA<b>'S</b> <em>LAUNCHER</em></div>
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l5 7h-3l5 7h-4l4 6H5l4-6H5l5-7H7z"/></svg>
+      <div class="brand-text">Nova's Launcher</div>
+      <span class="crumb-sep" aria-hidden="true"></span>
+      <div class="crumb" id="crumb" aria-live="polite">Home</div>
     </div>
     <div class="drag"></div>
     <div class="win-btns">
-      <button id="wMin" title="Minimize"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
-      <button id="wMax" title="Maximize"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7"/></svg></button>
-      <button id="wClose" class="close" title="Close"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
+      <button id="wMin" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
+      <button id="wMax" title="Maximize" aria-label="Maximize"><svg viewBox="0 0 12 12"><rect id="wMaxIcon" x="2.5" y="2.5" width="7" height="7"/><path id="wRestIcon" d="M4 2.5h5.500v5.500M2.500 4h5.500v5.500h-5.500z" hidden/></svg></button>
+      <button id="wClose" class="close" title="Close" aria-label="Close"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
     </div>
   </header>
 
@@ -81,7 +87,7 @@
           <div class="stats">
             <div class="stat card" style="--c:var(--berry)">
               <svg class="ring" viewBox="0 0 44 44"><circle cx="22" cy="22" r="18"/><circle id="dayRing" class="fg" cx="22" cy="22" r="18"/></svg>
-              <div><div class="stat-v" id="statDay">Day 1</div><div class="stat-l">of your year · <span id="statDayLeft">365</span> left</div></div>
+              <div><div class="stat-v" id="statDay">Day 1</div><div class="stat-l"><span id="statDayLeft">365</span> days left</div></div>
             </div>
             <div class="stat card" style="--c:var(--gold)">
               <div class="stat-ico"><svg class="i"><use href="#i-clock"/></svg></div>
@@ -99,11 +105,22 @@
         </div>
 
         <div class="playbar card">
+          <div class="launch-info">
+            <div class="li-label">Will launch</div>
+            <div class="li-name" id="liName">Cheese Man One Year</div>
+            <div class="li-meta" id="liMeta">Waiting for the modpack</div>
+          </div>
           <div class="progress-wrap">
-            <div class="progress-text"><span id="progStage">Ready when you are.</span><span id="progNum"></span></div>
+            <div class="status" id="status" role="status" aria-live="polite">
+              <svg class="i status-ico" id="statusIco"><use href="#i-info"/></svg>
+              <span class="status-text" id="progStage">Starting up</span>
+              <button class="link" id="statusAct" hidden></button>
+              <button class="link" id="statusLog" hidden>View log</button>
+              <span class="status-num" id="progNum"></span>
+            </div>
             <div class="progress"><div class="bar" id="progBar"></div></div>
           </div>
-          <button class="play" id="playBtn"><span class="play-glow"></span><span class="play-label">PLAY</span></button>
+          <button class="play" id="playBtn"><span class="play-label">PLAY</span></button>
         </div>
       </section>
 
@@ -178,7 +195,7 @@
 
       <!-- SETTINGS -->
       <section class="view" id="view-settings">
-        <div class="view-head"><div><h2>Settings</h2><p class="muted">Tune it your way.</p></div></div>
+        <div class="view-head"><div><h2>Settings</h2><p class="muted">Memory, game window, Java and appearance.</p></div></div>
         <div class="settings">
           <div class="card setting-card" style="--c:var(--lime)">
             <h3>Memory</h3>
@@ -247,7 +264,7 @@
     </main>
   </div>
 
-  <div class="lightbox" id="lightbox"><img id="lightImg" alt="" /><div class="lb-actions"><button class="btn ghost" id="lbOpen">Open</button><button class="btn danger" id="lbDelete">Delete</button><button class="btn" id="lbClose">Close</button></div></div>
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot viewer"><img id="lightImg" alt="" /><div class="lb-actions"><button class="btn ghost" id="lbOpen">Open</button><button class="btn danger" id="lbDelete">Delete</button><button class="btn" id="lbClose">Close</button></div></div>
   <div class="toasts" id="toasts"></div>
 
   <script src="forest.js"></script>

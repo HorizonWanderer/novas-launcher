@@ -3,6 +3,7 @@ const path = require('path');
 const { safeStorage } = require('electron');
 const { Auth, lexicon } = require('msmc');
 const paths = require('./paths');
+const { tag, isNetwork } = require('./errors');
 
 const accountFile = () => path.join(paths.root(), 'account.dat');
 
@@ -63,7 +64,7 @@ function logout() {
 /** Refresh tokens and return what the game needs. */
 async function launchToken() {
   const a = load();
-  if (!a) throw new Error('Please sign in with Microsoft first.');
+  if (!a) throw tag(new Error('no account'), 'signedout', 'You are signed out. Sign in with Microsoft to play.');
   try {
     const auth = new Auth('select_account');
     const xbox = await auth.refresh(a.refresh);
@@ -72,7 +73,8 @@ async function launchToken() {
     save(acc);
     return { name: acc.name, uuid: acc.uuid, accessToken: mc.mcToken, xuid: mc.xuid };
   } catch (e) {
-    throw new Error(`Couldn't refresh your login (${friendly(e)}). Try signing out and in again.`);
+    if (isNetwork(e)) throw tag(e, 'offline', "Can't reach Microsoft to check your login. Connect to the internet and try again.");
+    throw tag(e, 'expired', 'Your Microsoft session expired. Sign in again to keep playing.');
   }
 }
 

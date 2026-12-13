@@ -4,6 +4,7 @@ const AdmZip = require('adm-zip');
 const paths = require('./paths');
 const { fetchJson, downloadFile, downloadMany, UA } = require('./download');
 const { PACK_REPO, PACK_DIR } = require('./source');
+const { tag, isNetwork } = require('./errors');
 
 const stateFile = () => paths.packDir('state.json');
 // Files the player customises; never overwrite them on pack updates.
@@ -179,12 +180,13 @@ async function latestRemote() {
       headers: { Accept: 'application/vnd.github+json' },
     });
   } catch (e) {
-    if (/HTTP 404/.test(e.message)) throw new Error('The modpack hasn\'t been published yet. Ask Nova to push it to GitHub.');
-    if (/HTTP 403/.test(e.message)) throw new Error('GitHub is rate-limiting this connection. Try again in a few minutes.');
-    throw new Error(/fetch failed/i.test(e.message) ? 'Can\'t reach GitHub. Check your internet connection.' : e.message);
+    if (/HTTP 404/.test(e.message)) throw tag(e, 'unpublished', "The modpack hasn't been published yet. Ask Nova to add it to GitHub.");
+    if (/HTTP 403/.test(e.message)) throw tag(e, 'download', 'GitHub is limiting requests from this connection. Wait a few minutes and try again.');
+    if (isNetwork(e)) throw tag(e, 'offline', "Can't reach GitHub. Check your internet connection and try again.");
+    throw tag(e, 'download', `Couldn't check GitHub for the modpack: ${e.message}`);
   }
   const files = (Array.isArray(items) ? items : []).filter(i => i.type === 'file' && /\.(mrpack|zip)$/i.test(i.name));
-  if (!files.length) throw new Error('The modpack hasn\'t been published yet. Ask Nova to push it to GitHub.');
+  if (!files.length) throw tag(new Error('empty pack folder'), 'unpublished', "The modpack hasn't been published yet. Ask Nova to add it to GitHub.");
   const isMr = f => /\.mrpack$/i.test(f.name);
   files.sort((a, b) => (isMr(b) - isMr(a)) || b.name.localeCompare(a.name, undefined, { numeric: true }));
   return files[0];
@@ -201,7 +203,8 @@ async function sync(opts = {}) {
   const tmp = paths.temp('pack-download' + path.extname(remote.name).toLowerCase());
   onProgress('Downloading modpack', 0, 1);
   try {
-    await downloadFile(remote.download_url, tmp, { force: true });
+    try { await downloadFile(remote.download_url, tmp, { force: true }); }
+    catch (e) { throw tag(e, isNetwork(e) ? 'offline' : 'download', isNetwork(e) ? "Lost the connection while downloading the modpack. Check your internet and try again." : `Modpack download failed: ${e.message}`); }
     const state = await install(tmp, opts, { sourceRef: remote.sha, sourceName: remote.name });
     return { updated: true, state };
   } finally {

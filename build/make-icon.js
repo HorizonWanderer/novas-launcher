@@ -1,50 +1,40 @@
-// Generates build/icon.png (256x256 pixel-art pine + cheese moon) with no dependencies.
+// Generates build/icon.png (512x512): a flat pine on a dark tile, anti-aliased, no dependencies.
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-const art = [
-  '................',
-  '..........GGG...',
-  '.....l...GGgGG..',
-  '....lLl..GgGgG..',
-  '....LLL...GGG...',
-  '...lLLLl........',
-  '...LLDLL........',
-  '..lLLLLLl.......',
-  '..LLDLLDL.......',
-  '.lLLLLLLLl......',
-  '.LLDLLLDLL......',
-  'lLLLLLLLLLl.....',
-  'LLLLDLLLDLLL....',
-  '.....TT.........',
-  '.....TT.........',
-  '................',
+const S = 512;
+const TILE = [19, 35, 26], PINE = [166, 226, 46], TRUNK = [166, 226, 46];
+// Three stacked triangles + trunk, in a 0..1 unit square.
+const SHAPES = [
+  [[0.50, 0.17], [0.69, 0.42], [0.31, 0.42]],
+  [[0.50, 0.30], [0.75, 0.62], [0.25, 0.62]],
+  [[0.50, 0.44], [0.81, 0.80], [0.19, 0.80]],
+  [[0.46, 0.80], [0.54, 0.80], [0.54, 0.88], [0.46, 0.88]],
 ];
-const C = {
-  '.': [0, 0, 0, 0],
-  l: [166, 226, 46, 255], L: [63, 166, 90, 255], D: [31, 107, 58, 255],
-  T: [120, 72, 40, 255], G: [244, 197, 66, 255], g: [196, 140, 30, 255],
-};
-
-const S = 256, scale = 14, off = Math.floor((S - 16 * scale) / 2);
-const px = Buffer.alloc(S * S * 4);
-// rounded dark-forest tile background with a vertical gradient
-for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-  const r = 48, cx = Math.min(Math.max(x, r), S - r), cy = Math.min(Math.max(y, r), S - r);
-  const inside = (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
-  const i = (y * S + x) * 4;
-  if (!inside) continue;
-  const t = y / S;
-  px[i] = 8 + 14 * t; px[i + 1] = 30 + 40 * t; px[i + 2] = 18 + 20 * t; px[i + 3] = 255;
-}
-for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-  const c = C[art[y][x]];
-  if (!c[3]) continue;
-  for (let dy = 0; dy < scale; dy++) for (let dx = 0; dx < scale; dx++) {
-    const i = ((off + y * scale + dy) * S + off + x * scale + dx) * 4;
-    px.set(c, i);
+function inPoly(x, y, p) {
+  let c = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    if ((p[i][1] > y) !== (p[j][1] > y) && x < ((p[j][0] - p[i][0]) * (y - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) c = !c;
   }
+  return c;
+}
+function inTile(x, y) { // rounded square
+  const r = 0.2, cx = Math.min(Math.max(x, r), 1 - r), cy = Math.min(Math.max(y, r), 1 - r);
+  return (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
+}
+const px = Buffer.alloc(S * S * 4);
+const N = 3; // 3x3 supersampling
+for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+  let tile = 0, pine = 0;
+  for (let sy = 0; sy < N; sy++) for (let sx = 0; sx < N; sx++) {
+    const u = (x + (sx + 0.5) / N) / S, v = (y + (sy + 0.5) / N) / S;
+    if (inTile(u, v)) { tile++; if (SHAPES.some(p => inPoly(u, v, p))) pine++; }
+  }
+  const total = N * N, i = (y * S + x) * 4;
+  const a = tile / total, k = tile ? pine / tile : 0;
+  for (let c = 0; c < 3; c++) px[i + c] = Math.round(TILE[c] * (1 - k) + PINE[c] * k);
+  px[i + 3] = Math.round(a * 255);
 }
 
 function crc32(buf) {

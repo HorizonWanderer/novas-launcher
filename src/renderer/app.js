@@ -1,7 +1,17 @@
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const api = window.nova;
-const call = api.call;
+// Main-process errors arrive as "[kind] message" (kinds: offline, unpublished, signedout, expired, download).
+const call = async (...a) => {
+  try { return await api.call(...a); }
+  catch (e) {
+    const m = /^\[(\w+)\] ([\s\S]*)$/.exec(e.message || '');
+    const err = new Error(m ? m[2] : e.message);
+    if (m) err.kind = m[1];
+    throw err;
+  }
+};
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PALETTE = ['#a6e22e', '#f4c542', '#4fe0b0', '#ff5d8f', '#5cc8ff', '#a78bfa', '#ff9f43', '#3fa65a'];
@@ -9,7 +19,7 @@ const colorFor = s => PALETTE[[...String(s)].reduce((a, c) => a + c.charCodeAt(0
 const fmtNum = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
 const safeUrl = u => (typeof u === 'string' && /^https:\/\//.test(u) ? u : '');
 const iconHtml = (icon, title) => safeUrl(icon)
-  ? `<img class="ico" src="${esc(safeUrl(icon))}" alt="" loading="lazy" />`
+  ? `<img class="ico" src="${esc(safeUrl(icon))}" alt="" width="40" height="40" decoding="async" loading="lazy" />`
   : `<div class="ico" style="background:${colorFor(title)}">${esc((title || '?')[0].toUpperCase())}</div>`;
 const TRASH = '<svg viewBox="0 0 24 24"><path d="M9 3h6l1 2h4v2H4V5h4zm-3 6h12l-1 12H7zm4 2v8h1.5v-8zm3.5 0v8H15v-8z"/></svg>';
 
@@ -23,19 +33,55 @@ let syncing = false;
 function toast(msg, kind = 'ok', title) {
   const el = document.createElement('div');
   el.className = 'toast ' + kind;
-  el.innerHTML = `<div>${title ? `<b>${esc(title)}</b><br>` : ''}${esc(msg)}</div>`;
+  const ico = { ok: 'check', err: 'error', warn: 'alert', info: 'info' }[kind] || 'info';
+  el.setAttribute('role', kind === 'err' ? 'alert' : 'status');
+  el.innerHTML = `<svg class="i"><use href="#i-${ico}"/></svg><div>${title ? `<b>${esc(title)}</b><br>` : ''}${esc(msg)}</div>`;
   $('#toasts').appendChild(el);
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, kind === 'err' ? 9000 : 4500);
 }
 async function attempt(fn, okMsg) {
   try { const r = await fn(); if (okMsg) toast(okMsg); return r; }
-  catch (e) { toast(e.message, 'err', 'Uh oh'); throw e; }
+  catch (e) { toast(e.message, 'err', 'Something went wrong'); throw e; }
 }
 
 // ───────────── window ─────────────
 $('#wMin').onclick = api.win.minimize;
 $('#wMax').onclick = api.win.maximize;
 $('#wClose').onclick = api.win.close;
+api.on('win:max', m => {
+  $('#wMaxIcon').hidden = m; $('#wRestIcon').hidden = !m;
+  $('#wMax').title = $('#wMax').ariaLabel = m ? 'Restore' : 'Maximize';
+});
+
+// ───────────── tooltip (hover + keyboard focus) for truncated text ─────────────
+const tipEl = document.createElement('div');
+tipEl.className = 'tip'; tipEl.setAttribute('role', 'tooltip');
+document.body.appendChild(tipEl);
+let tipTimer;
+function showTip(host, delay) {
+  clearTimeout(tipTimer);
+  tipTimer = setTimeout(() => {
+    tipEl.textContent = host.dataset.tip;
+    const r = (host.querySelector('.meta') || host).getBoundingClientRect();
+    tipEl.classList.add('show');
+    const w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+    tipEl.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+    tipEl.style.top = (r.bottom + 6 + h > innerHeight ? r.top - h - 6 : r.bottom + 6) + 'px';
+  }, delay);
+}
+const hideTip = () => { clearTimeout(tipTimer); tipEl.classList.remove('show'); };
+document.addEventListener('mouseover', e => { const h = e.target.closest?.('[data-tip]'); if (h) showTip(h, 450); else hideTip(); });
+document.addEventListener('focusin', e => { const h = e.target.closest?.('[data-tip]'); if (h) showTip(h, 0); else hideTip(); });
+document.addEventListener('focusout', hideTip);
+document.addEventListener('scroll', hideTip, true);
+
+/** Keep the start and the extension of a long filename visible; the middle gives way. */
+function fileHtml(name) {
+  const n = String(name ?? '');
+  if (n.length <= 22) return esc(n);
+  const tail = n.slice(-14);
+  return `<span class="fn"><span class="fn-a">${esc(n.slice(0, -14))}</span><span class="fn-b">${esc(tail)}</span></span>`;
+}
 
 // ───────────── motion helpers ─────────────
 const sliders = [];
@@ -80,7 +126,7 @@ function tween(el, to, fmt = v => Math.round(v)) {
   const from = el._v ?? 0;
   el._v = to;
   cancelAnimationFrame(el._raf);
-  if (from === to) { el.textContent = fmt(to); return; }
+  if (from === to || reducedMotion) { el.textContent = fmt(to); return; }
   const t0 = performance.now(), dur = 800;
   const step = now => {
     const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 4);
@@ -96,6 +142,7 @@ function show(view) {
   $$('.nav').forEach(n => n.classList.toggle('active', n.dataset.view === view));
   $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + view));
   placeAll();
+  $('#crumb').textContent = $(`.nav[data-view="${view}"] span`).textContent;
   if (view === 'mods') refreshMods();
   if (view === 'shots') refreshShots();
   if (view === 'console') scrollConsole(true);
@@ -106,24 +153,76 @@ document.addEventListener('click', e => {
   if (b) call('shell:open', b.dataset.open);
 });
 
-// ───────────── progress ─────────────
-function setProgress({ stage, done, total }) {
-  const bar = $('#progBar');
-  if (!stage) {
-    $('#progStage').textContent = running ? 'Minecraft is running — have fun!' : 'Ready when you are.';
-    $('#progNum').textContent = '';
-    bar.style.width = '0%'; bar.classList.remove('indet');
-    return;
-  }
-  const pct = total > 1 ? Math.round((done / total) * 100) : null;
-  for (const [st, num, b] of [[$('#progStage'), $('#progNum'), bar]]) {
-    st.textContent = stage + '…';
-    num.textContent = pct !== null ? `${done} / ${total} · ${pct}%` : '';
-    if (pct === null) { b.classList.add('indet'); b.style.width = ''; }
-    else { b.classList.remove('indet'); b.style.width = pct + '%'; }
-  }
-}
+// ───────────── launch status ─────────────
+// One place decides what the launch bar says, in plain words, from the facts below.
+let account = null;      // signed-in profile or null
+let online = navigator.onLine;
+let prog = { stage: '', done: 0, total: 0 };
+let lastError = null;    // { kind, text } from the last failed action
+let syncError = null;    // { kind, text } when the pack couldn't be fetched
+let statusRaf = 0;
+
+function setProgress(p) { prog = p; scheduleStatus(); }
 api.on('progress', setProgress);
+api.on('pack:offline', o => { online = !o; scheduleStatus(); });
+addEventListener('online', () => { online = true; scheduleStatus(); });
+addEventListener('offline', () => { online = false; scheduleStatus(); });
+const scheduleStatus = () => { if (!statusRaf) statusRaf = requestAnimationFrame(() => { statusRaf = 0; renderLaunch(); }); };
+
+function loaderLabel(l) { return { fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt', vanilla: 'Vanilla' }[l] || l; }
+
+function renderLaunch() {
+  const el = $('#status'), bar = $('#progBar'), num = $('#progNum');
+  const act = $('#statusAct'), logBtn = $('#statusLog');
+  let level = 'info', ico = 'info', text, action = null, showLog = false;
+  const pct = prog.total > 1 ? Math.round((prog.done / prog.total) * 100) : null;
+
+  if (lastError) {
+    level = 'err'; ico = lastError.kind === 'offline' ? 'wifi-off' : 'error'; text = lastError.text;
+    action = lastError.action; showLog = lastError.kind !== 'signedout' && lastError.kind !== 'expired';
+  } else if (prog.stage) {
+    level = 'busy'; text = prog.stage + '…';
+  } else if (running) {
+    level = 'ok'; ico = 'check'; text = 'Minecraft is running.';
+  } else if (!state) {
+    if (syncError) {
+      level = syncError.kind === 'unpublished' ? 'warn' : 'err'; ico = syncError.kind === 'offline' ? 'wifi-off' : 'alert';
+      text = syncError.text; action = { label: 'Try again', fn: () => syncPack({ manual: true }) };
+    } else { level = 'busy'; text = 'Fetching the modpack from GitHub…'; }
+  } else if (!account) {
+    level = 'warn'; ico = 'user'; text = 'Signed out. Sign in with Microsoft to play.'; action = { label: 'Sign in', fn: doLogin };
+  } else if (!online) {
+    level = 'warn'; ico = 'wifi-off'; text = "Offline. The modpack can't update, but you can still play.";
+  } else {
+    level = 'ok'; ico = 'check'; text = 'Ready to play.';
+  }
+
+  el.className = 'status ' + level;
+  $('#statusIco').firstElementChild.setAttribute('href', '#i-' + ico);
+  $('#progStage').textContent = text; $('#progStage').title = text;
+  num.textContent = level === 'busy' && pct !== null ? `${prog.done} / ${prog.total} · ${pct}%` : '';
+  act.hidden = !action; if (action) { act.textContent = action.label; act.onclick = action.fn; }
+  logBtn.hidden = !showLog;
+  if (level === 'busy' && prog.stage && pct !== null) { bar.classList.remove('indet'); bar.style.width = pct + '%'; }
+  else if (level === 'busy') { bar.classList.add('indet'); bar.style.width = ''; }
+  else { bar.classList.remove('indet'); bar.style.width = '0%'; }
+
+  // launch summary: what exactly will start
+  $('#liName').textContent = state?.name || 'Cheese Man One Year';
+  $('#liMeta').textContent = state
+    ? `Minecraft ${state.mc} · ${loaderLabel(state.loader)}${state.version ? ' · v' + state.version : ''}`
+    : 'Waiting for the modpack';
+
+  // play button: label always matches what a click will do
+  const b = $('#playBtn'), label = b.querySelector('.play-label');
+  const l = running ? 'RUNNING' : busy ? 'LAUNCHING' : syncing ? 'UPDATING' : !state ? 'INSTALL' : 'PLAY';
+  label.textContent = l;
+  b.classList.toggle('running', running);
+  b.classList.toggle('busy', busy);
+  b.disabled = !running && (syncing || !state);
+  b.title = b.disabled && !busy ? (syncing ? 'Updating the modpack…' : 'The modpack needs to finish installing first.') : '';
+}
+$('#statusLog').onclick = () => show('console');
 
 // ───────────── console ─────────────
 const consoleEl = $('#console');
@@ -167,36 +266,38 @@ $('#copyLog').onclick = () => { navigator.clipboard.writeText(logLines.join('\n'
 $('#killBtn').onclick = () => call('game:kill');
 
 // ───────────── account ─────────────
+async function doLogin() {
+  lastError = null; renderLaunch();
+  try { await attempt(() => call('account:login'), 'Signed in.'); } finally { await renderAccount(); }
+}
 async function renderAccount() {
   const acc = await call('account:get');
+  account = acc; scheduleStatus();
   const el = $('#accountCard');
   if (!acc) {
     el.innerHTML = `
       <div class="face blank"><svg class="i"><use href="#i-user"/></svg></div>
-      <div class="acc-name">Not signed in</div>
+      <div class="acc-name">Signed out</div>
       <div class="acc-sub">Sign in with the Microsoft account that owns Minecraft.</div>
       <button class="btn" id="loginBtn">Sign in with Microsoft</button>`;
-    $('#loginBtn').onclick = async () => {
-      await attempt(() => call('account:login'), 'Signed in.');
-      renderAccount();
-    };
+    $('#loginBtn').onclick = () => doLogin().catch(() => {});
     return;
   }
   const skin = safeUrl(acc.skinUrl);
   el.innerHTML = `
     <div class="face">${skin ? `<i class="base" style="background-image:url('${esc(skin)}')"></i><i class="hat" style="background-image:url('${esc(skin)}')"></i>` : ''}</div>
     <div class="acc-name">${esc(acc.name)}</div>
-    <div class="acc-badge">● MICROSOFT</div>
+    <div class="acc-badge">MICROSOFT ACCOUNT</div>
     <div class="grow"></div>
     <button class="btn ghost" id="logoutBtn">Sign out</button>`;
-  $('#logoutBtn').onclick = async () => { await call('account:logout'); renderAccount(); };
+  $('#logoutBtn').onclick = async () => { await call('account:logout'); lastError = null; renderAccount(); };
 }
 
 // ───────────── home ─────────────
 function renderPack() {
   if (!state) {
-    $('#packChips').innerHTML = `<span class="chip" style="--c:var(--${syncError ? 'berry' : 'gold'})">${esc(syncError || 'Fetching the modpack from GitHub…')}</span>`;
-    renderSyncInfo();
+    $('#packChips').innerHTML = `<span class="chip" style="--c:var(--${syncError ? 'berry' : 'gold'})">${esc(syncError ? 'Modpack not installed' : 'Fetching the modpack…')}</span>`;
+    renderSyncInfo(); scheduleStatus();
     return;
   }
   const loaderName = { fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt', vanilla: 'Vanilla' }[state.loader] || state.loader;
@@ -210,9 +311,9 @@ function renderPack() {
     ['Minecraft ' + state.mc, 'var(--lime)'],
     [loaderName + (state.loaderVersion ? ' ' + state.loaderVersion : ''), 'var(--sky)'],
     [modCount + ' pack mods', 'var(--gold)'],
-    ['Synced from GitHub', 'var(--muted)'],
+    ['Updates from GitHub', 'var(--muted)'],
   ].map(([t, c]) => `<span class="chip" style="--c:${c}">${esc(t)}</span>`).join('');
-  renderSyncInfo();
+  renderSyncInfo(); scheduleStatus();
 }
 
 async function renderStats() {
@@ -232,27 +333,37 @@ async function renderStats() {
 
 function setRunning(r) {
   running = r;
-  const b = $('#playBtn');
-  b.classList.toggle('running', r);
-  b.querySelector('.play-label').textContent = r ? 'PLAYING' : 'PLAY';
   $('#killBtn').hidden = !r;
-  setProgress({ stage: '' });
+  prog = { stage: '', done: 0, total: 0 };
+  renderLaunch();
+}
+
+function explain(e) {
+  const k = e.kind || 'other';
+  const text = {
+    signedout: 'You are signed out. Sign in with Microsoft to play.',
+    expired: 'Your Microsoft session expired. Sign in again to keep playing.',
+  }[k] || e.message;
+  const action = k === 'signedout' || k === 'expired' ? { label: k === 'expired' ? 'Sign in again' : 'Sign in', fn: doLogin }
+    : k === 'offline' || k === 'download' ? { label: 'Try again', fn: () => $('#playBtn').click() } : null;
+  return { kind: k, text, action };
 }
 
 $('#playBtn').onclick = async () => {
   if (running) { show('console'); return; }
   if (busy || syncing || !state) return;
-  busy = true;
-  $('#playBtn').classList.add('busy');
+  if (!account) { try { await doLogin(); } catch { return; } if (!account) return; }
+  busy = true; lastError = null; renderLaunch();
   try {
-    await attempt(() => call('game:play'));
+    await call('game:play');
     setRunning(true);
-    toast('Minecraft is starting.', 'ok', 'Launching');
-  } catch { /* toast shown */ }
-  finally {
+  } catch (e) {
+    lastError = explain(e);
+    toast(lastError.text, 'err', e.kind === 'offline' ? 'Offline' : e.kind === 'download' ? 'Download failed' : 'Couldn\'t launch');
+  } finally {
     busy = false;
-    $('#playBtn').classList.remove('busy');
     state = await call('pack:state'); renderPack();
+    renderLaunch();
   }
 };
 
@@ -260,6 +371,7 @@ api.on('game:state', async s => {
   setRunning(s.running);
   if (!s.running) {
     cfg = await call('config:get'); renderStats();
+    if (s.code && s.code !== 0) lastError = { kind: 'crash', text: `Minecraft closed unexpectedly (exit code ${s.code}). Check the log for details.`, action: null };
     if (s.code && s.code !== 0) {
       toast(s.crash ? 'A crash report was saved. Check the Console tab or the crash reports folder.' : 'The game closed with an error. Check the Console tab.', 'err', 'Minecraft crashed');
       if (s.crash) call('shell:openFile', s.crash);
@@ -297,14 +409,14 @@ async function refreshMods() {
     if (!items.length) {
       list.innerHTML = `<div class="empty"><svg class="i xl"><use href="#i-puzzle"/></svg> No client mods yet.<br>Browse Modrinth or drag <b>.jar</b> files here.</div>`;
     } else {
-      list.innerHTML = items.map((m, i) => `
-        <div class="item ${m.enabled ? '' : 'off'}" style="--n:${Math.min(i, 14)}" data-file="${esc(m.file)}">
+      list.innerHTML = items.map(m => `
+        <div class="item ${m.enabled ? '' : 'off'}" data-file="${esc(m.file)}" data-tip="${esc(m.file)}">
           ${iconHtml(m.icon, m.title)}
-          <div class="meta"><div class="t">${esc(m.title)}</div><div class="s">${esc(m.file)}${m.version ? ' · ' + esc(m.version) : ''}</div></div>
+          <div class="meta"><div class="t">${esc(m.title)}</div><div class="s">${fileHtml(m.file)}</div></div>
           ${m.dependency ? '<span class="tag dep">DEPENDENCY</span>' : ''}
           <span class="tag ${m.source === 'modrinth' ? 'modrinth' : 'local'}">${m.source === 'modrinth' ? 'MODRINTH' : 'LOCAL'}</span>
           <label class="toggle" style="margin:0"><input type="checkbox" ${m.enabled ? 'checked' : ''} /><span></span></label>
-          <button class="icon-btn" title="Remove">${TRASH}</button>
+          <button class="icon-btn" title="Remove" aria-label="Remove">${TRASH}</button>
         </div>`).join('');
       list.querySelectorAll('.item').forEach(row => {
         const file = row.dataset.file;
@@ -319,12 +431,12 @@ async function refreshMods() {
   } else {
     const items = await call('mods:folder', modType);
     const label = modType === 'shader' ? 'shader packs' : 'resource packs';
-    list.innerHTML = items.length ? items.map((m, i) => `
-      <div class="item" style="--n:${Math.min(i, 14)}" data-file="${esc(m.file)}">
+    list.innerHTML = items.length ? items.map(m => `
+      <div class="item" data-file="${esc(m.file)}" data-tip="${esc(m.file)}">
         ${iconHtml(m.icon, m.title)}
-        <div class="meta"><div class="t">${esc(m.title)}</div><div class="s">${esc(m.file)}${m.version ? ' · ' + esc(m.version) : ''}</div></div>
+        <div class="meta"><div class="t">${esc(m.title)}</div><div class="s">${fileHtml(m.file)}</div></div>
         ${m.fromPack ? '<span class="tag pack">FROM PACK</span>' : ''}
-        <button class="icon-btn" title="Remove">${TRASH}</button>
+        <button class="icon-btn" title="Remove" aria-label="Remove">${TRASH}</button>
       </div>`).join('')
       : `<div class="empty"><svg class="i xl"><use href="#i-${modType === 'shader' ? 'spark' : 'palette'}"/></svg>No ${label} yet. Browse Modrinth or drop <b>.zip</b> files here.</div>`;
     list.querySelectorAll('.item').forEach(row => {
@@ -336,10 +448,10 @@ async function refreshMods() {
 async function loadPackMods() {
   const items = await call('mods:pack');
   $('#packModsCount').textContent = items.length;
-  $('#packModsList').innerHTML = items.map((m, i) => `
-    <div class="item" style="--n:${Math.min(i, 14)}">
+  $('#packModsList').innerHTML = items.map(m => `
+    <div class="item" data-tip="${esc(m.file)}">
       ${iconHtml(m.info?.icon, m.info?.title || m.title)}
-      <div class="meta"><div class="t">${esc(m.info?.title || m.title)}</div><div class="s">${esc(m.info?.description || m.file)}</div></div>
+      <div class="meta"><div class="t">${esc(m.info?.title || m.title)}</div><div class="s">${fileHtml(m.file)}</div></div>
       <span class="tag pack">PACK</span>
     </div>`).join('');
 }
@@ -416,14 +528,21 @@ async function refreshShots() {
   const shots = await call('screenshots:list');
   const g = $('#shotsGrid');
   if (!shots.length) { g.innerHTML = '<div class="empty"><svg class="i xl"><use href="#i-camera"/></svg> No screenshots yet. Press <b>F2</b> in-game.</div>'; return; }
-  g.innerHTML = shots.map((s, i) => `<div class="shot" style="--n:${Math.min(i, 12)}" data-i="${i}"><img src="${esc(s.url)}" loading="lazy" alt=""/><span>${esc(new Date(s.time).toLocaleString())}</span></div>`).join('');
+  g.innerHTML = shots.map((s, i) => `<button class="shot" data-i="${i}" aria-label="Open screenshot from ${esc(new Date(s.time).toLocaleString())}"><img src="${esc(s.url)}" loading="lazy" alt=""/><span>${esc(new Date(s.time).toLocaleString())}</span></button>`).join('');
   g.querySelectorAll('.shot').forEach(el => el.onclick = () => {
     currentShot = shots[+el.dataset.i];
+    lightOpener = el;
     $('#lightImg').src = currentShot.url;
     $('#lightbox').classList.add('open');
+    $('#lbClose').focus();
   });
 }
-const closeLight = () => $('#lightbox').classList.remove('open');
+let lightOpener = null;
+const closeLight = () => {
+  if (!$('#lightbox').classList.contains('open')) return;
+  $('#lightbox').classList.remove('open');
+  if (lightOpener?.isConnected) lightOpener.focus();
+};
 $('#lbClose').onclick = closeLight;
 $('#lightbox').onclick = e => { if (e.target.id === 'lightbox') closeLight(); };
 $('#lbOpen').onclick = () => call('shell:openFile', currentShot.path);
@@ -481,7 +600,7 @@ async function initSettings() {
 }
 
 // ───────────── modpack sync (GitHub) ─────────────
-function updatePlay() { $('#playBtn').disabled = syncing || !state; }
+const updatePlay = () => renderLaunch();
 
 function renderSyncInfo() {
   const box = $('#syncInfo').closest('.sync-box');
@@ -493,21 +612,20 @@ function renderSyncInfo() {
 }
 
 /** Pull the latest pack from GitHub in the background. Never blocks the UI. */
-let syncError = '';
 async function syncPack({ manual = false } = {}) {
   if (syncing) return;
-  syncing = true; syncError = ''; updatePlay();
+  syncing = true; syncError = null; updatePlay();
   const first = !state;
   try {
     const r = await call('pack:sync');
-    state = r.state; renderPack();
-    if (first) toast('Modpack installed. Sign in and hit PLAY!', 'ok', 'All set');
+    state = r.state; online = true; renderPack();
+    if (first) toast('The modpack is installed and ready.', 'ok', 'All set');
     else if (r.updated) toast(`Updated to ${state.version ? 'v' + state.version : 'the latest version'}.`, 'ok', 'Modpack');
     else if (manual) toast('You already have the latest version.', 'info', 'Modpack');
   } catch (e) {
-    syncError = e.message;
-    renderPack();
-    if (manual || !first) toast(e.message, manual ? 'err' : 'warn', manual ? 'Uh oh' : "Couldn't check for updates");
+    if (e.kind === 'offline') online = false;
+    if (!state) { syncError = { kind: e.kind || 'other', text: e.message }; renderPack(); }
+    else if (manual) toast(e.message, 'err', e.kind === 'offline' ? 'Offline' : 'Update failed');
   } finally {
     syncing = false; updatePlay();
   }
@@ -535,3 +653,12 @@ let repo = '';
   requestAnimationFrame(() => document.body.classList.add('ready'));
   syncPack();
 })();
+
+// keep Tab inside the screenshot viewer while it is open
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Tab' || !$('#lightbox').classList.contains('open')) return;
+  const f = [...$('#lightbox').querySelectorAll('button')];
+  const i = f.indexOf(document.activeElement);
+  e.preventDefault();
+  f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus();
+});
