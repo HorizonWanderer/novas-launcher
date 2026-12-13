@@ -23,8 +23,7 @@ let syncing = false;
 function toast(msg, kind = 'ok', title) {
   const el = document.createElement('div');
   el.className = 'toast ' + kind;
-  const icon = { ok: '🌲', err: '🍄', warn: '🧀', info: '✨' }[kind] || '🌲';
-  el.innerHTML = `<div>${icon}</div><div>${title ? `<b>${esc(title)}</b><br>` : ''}${esc(msg)}</div>`;
+  el.innerHTML = `<div>${title ? `<b>${esc(title)}</b><br>` : ''}${esc(msg)}</div>`;
   $('#toasts').appendChild(el);
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, kind === 'err' ? 9000 : 4500);
 }
@@ -75,20 +74,6 @@ function placeNavInd() {
 }
 const placeAll = () => { placeNavInd(); sliders.forEach(f => f()); };
 addEventListener('resize', placeAll);
-
-// soft spotlight that follows the cursor over cards
-let spot = null;
-document.addEventListener('pointermove', e => {
-  if (spot) return;
-  spot = requestAnimationFrame(() => {
-    spot = null;
-    const c = e.target.closest?.('.card, .mcard');
-    if (!c) return;
-    const r = c.getBoundingClientRect();
-    c.style.setProperty('--mx', e.clientX - r.left + 'px');
-    c.style.setProperty('--my', e.clientY - r.top + 'px');
-  });
-});
 
 /** Smoothly count a number up/down. */
 function tween(el, to, fmt = v => Math.round(v)) {
@@ -187,12 +172,12 @@ async function renderAccount() {
   const el = $('#accountCard');
   if (!acc) {
     el.innerHTML = `
-      <div class="face blank">🌲</div>
+      <div class="face blank"><svg class="i"><use href="#i-user"/></svg></div>
       <div class="acc-name">Not signed in</div>
       <div class="acc-sub">Sign in with the Microsoft account that owns Minecraft.</div>
       <button class="btn" id="loginBtn">Sign in with Microsoft</button>`;
     $('#loginBtn').onclick = async () => {
-      await attempt(() => call('account:login'), 'Signed in! Welcome to the forest.');
+      await attempt(() => call('account:login'), 'Signed in.');
       renderAccount();
     };
     return;
@@ -225,7 +210,7 @@ function renderPack() {
     ['Minecraft ' + state.mc, 'var(--lime)'],
     [loaderName + (state.loaderVersion ? ' ' + state.loaderVersion : ''), 'var(--sky)'],
     [modCount + ' pack mods', 'var(--gold)'],
-    ['Synced from GitHub', 'var(--berry)'],
+    ['Synced from GitHub', 'var(--muted)'],
   ].map(([t, c]) => `<span class="chip" style="--c:${c}">${esc(t)}</span>`).join('');
   renderSyncInfo();
 }
@@ -234,7 +219,7 @@ async function renderStats() {
   const s = cfg.stats;
   const first = s.firstPlayed ? new Date(s.firstPlayed) : new Date();
   const day = Math.min(365, Math.floor((Date.now() - first.getTime()) / 86400000) + 1);
-  tween($('#statDay'), day, v => day >= 365 ? 'One year! 🎉' : 'Day ' + Math.round(v));
+  tween($('#statDay'), day, v => day >= 365 ? 'One year' : 'Day ' + Math.round(v));
   tween($('#statDayLeft'), Math.max(0, 365 - day));
   $('#dayRing').style.strokeDashoffset = String(113.1 * (1 - day / 365));
   tween($('#statTime'), s.totalSeconds, v => { const hh = Math.floor(v / 3600), mm = Math.floor((v % 3600) / 60); return hh ? `${hh}h ${mm}m` : `${mm}m`; });
@@ -262,7 +247,7 @@ $('#playBtn').onclick = async () => {
   try {
     await attempt(() => call('game:play'));
     setRunning(true);
-    toast('Minecraft is starting. Enjoy the cheese!', 'ok', 'Launching');
+    toast('Minecraft is starting.', 'ok', 'Launching');
   } catch { /* toast shown */ }
   finally {
     busy = false;
@@ -283,7 +268,7 @@ api.on('game:state', async s => {
 });
 
 // ───────────── mods page ─────────────
-let modType = 'mod', modSub = 'installed', searchOffset = 0, searchTimer;
+let modType = 'mod', modSub = 'installed', searchOffset = 0, searchTimer, browseType = null;
 
 $$('#typeSeg button').forEach(b => b.onclick = () => {
   $$('#typeSeg button').forEach(x => x.classList.toggle('active', x === b));
@@ -295,7 +280,7 @@ $$('.subtabs [data-sub]').forEach(b => b.onclick = () => {
   $$('.subtabs [data-sub]').forEach(x => x.classList.toggle('active', x === b));
   modSub = b.dataset.sub;
   $$('.sub').forEach(s => s.classList.toggle('active', s.id === 'sub-' + modSub));
-  if (modSub === 'browse' && !$('#browseGrid').children.length) doSearch(true);
+  if (modSub === 'browse' && browseType !== modType) doSearch(true);
   if (modSub === 'installed') refreshMods();
 });
 $('#openTypeFolder').onclick = () => call('shell:open', { mod: 'clientmods', resourcepack: 'resourcepacks', shader: 'shaderpacks' }[modType]);
@@ -310,7 +295,7 @@ async function refreshMods() {
   if (modType === 'mod') {
     const items = await call('mods:client');
     if (!items.length) {
-      list.innerHTML = `<div class="empty"><div class="big">🧩</div>No client mods yet.<br>Browse Modrinth or drag <b>.jar</b> files here — minimaps, zoom, shaders loaders, whatever you like.</div>`;
+      list.innerHTML = `<div class="empty"><svg class="i xl"><use href="#i-puzzle"/></svg> No client mods yet.<br>Browse Modrinth or drag <b>.jar</b> files here.</div>`;
     } else {
       list.innerHTML = items.map((m, i) => `
         <div class="item ${m.enabled ? '' : 'off'}" style="--n:${Math.min(i, 14)}" data-file="${esc(m.file)}">
@@ -341,7 +326,7 @@ async function refreshMods() {
         ${m.fromPack ? '<span class="tag pack">FROM PACK</span>' : ''}
         <button class="icon-btn" title="Remove">${TRASH}</button>
       </div>`).join('')
-      : `<div class="empty"><div class="big">${modType === 'shader' ? '✨' : '🎨'}</div>No ${label} yet. Browse Modrinth or drop <b>.zip</b> files here.</div>`;
+      : `<div class="empty"><svg class="i xl"><use href="#i-${modType === 'shader' ? 'spark' : 'palette'}"/></svg>No ${label} yet. Browse Modrinth or drop <b>.zip</b> files here.</div>`;
     list.querySelectorAll('.item').forEach(row => {
       row.querySelector('.icon-btn').onclick = async () => { await call('mods:remove', modType, row.dataset.file); refreshMods(); };
     });
@@ -360,13 +345,14 @@ async function loadPackMods() {
 }
 
 async function doSearch(reset) {
+  browseType = modType;
   if (reset) { searchOffset = 0; $('#browseGrid').innerHTML = ''; }
   const grid = $('#browseGrid');
   if (reset) grid.innerHTML = '<div class="skel"></div>'.repeat(6);
   try {
     const res = await call('mods:search', { query: $('#searchInput').value, type: modType, offset: searchOffset, sort: $('#sortSel').value });
     if (reset) grid.innerHTML = '';
-    if (!res.hits.length && reset) grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><div class="big">🔍</div>Nothing found for this version.</div>';
+    if (!res.hits.length && reset) grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><svg class="i xl"><use href="#i-search"/></svg> Nothing found for this version.</div>';
     for (const [hi, h] of res.hits.entries()) {
       const c = h.color ? '#' + h.color.toString(16).padStart(6, '0') : colorFor(h.title);
       const el = document.createElement('div');
@@ -398,7 +384,7 @@ async function doSearch(reset) {
     searchOffset += res.hits.length;
     $('#moreBtn').hidden = searchOffset >= res.total;
   } catch (e) {
-    grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><div class="big">📡</div>${esc(e.message)}</div>`;
+    grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><svg class="i xl"><use href="#i-wifi-off"/></svg> ${esc(e.message)}</div>`;
   }
 }
 $('#searchInput').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => doSearch(true), 350); };
@@ -429,7 +415,7 @@ let currentShot = null;
 async function refreshShots() {
   const shots = await call('screenshots:list');
   const g = $('#shotsGrid');
-  if (!shots.length) { g.innerHTML = '<div class="empty"><div class="big">📸</div>No screenshots yet. Press <b>F2</b> in-game.</div>'; return; }
+  if (!shots.length) { g.innerHTML = '<div class="empty"><svg class="i xl"><use href="#i-camera"/></svg> No screenshots yet. Press <b>F2</b> in-game.</div>'; return; }
   g.innerHTML = shots.map((s, i) => `<div class="shot" style="--n:${Math.min(i, 12)}" data-i="${i}"><img src="${esc(s.url)}" loading="lazy" alt=""/><span>${esc(new Date(s.time).toLocaleString())}</span></div>`).join('');
   g.querySelectorAll('.shot').forEach(el => el.onclick = () => {
     currentShot = shots[+el.dataset.i];
@@ -474,10 +460,6 @@ async function initSettings() {
   };
   bind('cfKey', 'curseforgeKey'); bind('resW', 'width', 'number'); bind('resH', 'height', 'number');
   bind('fullscreen', 'fullscreen', 'checked'); bind('afterLaunch', 'afterLaunch'); bind('javaPath', 'javaPath'); bind('jvmArgs', 'jvmArgs');
-
-  $('#particles').checked = cfg.particles;
-  window.forestFx.setEnabled(cfg.particles);
-  $('#particles').onchange = e => { saveCfg({ particles: e.target.checked }); window.forestFx.setEnabled(e.target.checked); };
 
   applyAccent(cfg.accent);
   $$('#swatches button').forEach(b => b.onclick = () => { applyAccent(b.dataset.accent); saveCfg({ accent: b.dataset.accent }); });

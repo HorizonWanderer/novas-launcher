@@ -15,7 +15,6 @@ const DEFAULTS = {
   afterLaunch: 'minimize', // minimize | keep | close
   curseforgeKey: '',
   accent: 'forest',
-  particles: true,
   stats: { totalSeconds: 0, sessions: 0, firstPlayed: null, lastPlayed: null },
 };
 
