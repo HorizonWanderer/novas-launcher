@@ -123,7 +123,7 @@ document.addEventListener('click', e => {
 
 // ───────────── progress ─────────────
 function setProgress({ stage, done, total }) {
-  const bar = $('#progBar'), sbar = $('#setupBar');
+  const bar = $('#progBar');
   if (!stage) {
     $('#progStage').textContent = running ? 'Minecraft is running — have fun!' : 'Ready when you are.';
     $('#progNum').textContent = '';
@@ -131,7 +131,7 @@ function setProgress({ stage, done, total }) {
     return;
   }
   const pct = total > 1 ? Math.round((done / total) * 100) : null;
-  for (const [st, num, b] of [[$('#progStage'), $('#progNum'), bar], [$('#setupStage'), $('#setupNum'), sbar]]) {
+  for (const [st, num, b] of [[$('#progStage'), $('#progNum'), bar]]) {
     st.textContent = stage + '…';
     num.textContent = pct !== null ? `${done} / ${total} · ${pct}%` : '';
     if (pct === null) { b.classList.add('indet'); b.style.width = ''; }
@@ -210,7 +210,7 @@ async function renderAccount() {
 // ───────────── home ─────────────
 function renderPack() {
   if (!state) {
-    $('#packChips').innerHTML = '<span class="chip" style="--c:var(--berry)">Not installed</span>';
+    $('#packChips').innerHTML = `<span class="chip" style="--c:var(--${syncError ? 'berry' : 'gold'})">${esc(syncError || 'Fetching the modpack from GitHub…')}</span>`;
     renderSyncInfo();
     return;
   }
@@ -256,7 +256,7 @@ function setRunning(r) {
 
 $('#playBtn').onclick = async () => {
   if (running) { show('console'); return; }
-  if (busy || syncing) return;
+  if (busy || syncing || !state) return;
   busy = true;
   $('#playBtn').classList.add('busy');
   try {
@@ -499,7 +499,7 @@ async function initSettings() {
 }
 
 // ───────────── modpack sync (GitHub) ─────────────
-function updatePlay() { $('#playBtn').disabled = syncing; }
+function updatePlay() { $('#playBtn').disabled = syncing || !state; }
 
 function renderSyncInfo() {
   const box = $('#syncInfo').closest('.sync-box');
@@ -510,40 +510,26 @@ function renderSyncInfo() {
   box.className = 'sync-box ok';
 }
 
-const setupEl = $('#setup');
-function showSetupError(msg) {
-  $('#setupErrMsg').textContent = msg;
-  $('#setupErr').hidden = false;
-  setupEl.querySelector('.setup-progress').hidden = true;
-}
-
-/** Pull the latest pack from GitHub. The first run uses the full-screen overlay. */
+/** Pull the latest pack from GitHub in the background. Never blocks the UI. */
+let syncError = '';
 async function syncPack({ manual = false } = {}) {
   if (syncing) return;
-  syncing = true; updatePlay();
+  syncing = true; syncError = ''; updatePlay();
   const first = !state;
-  if (first) {
-    setupEl.classList.remove('out');
-    $('#setupErr').hidden = true;
-    setupEl.querySelector('.setup-progress').hidden = false;
-  }
   try {
     const r = await call('pack:sync');
     state = r.state; renderPack();
-    if (first) {
-      setupEl.classList.add('out');
-      toast('Modpack ready. Sign in and hit PLAY!', 'ok', 'All set');
-    } else if (r.updated) toast(`Updated to ${state.version ? 'v' + state.version : 'the latest version'}.`, 'ok', 'Modpack');
+    if (first) toast('Modpack installed. Sign in and hit PLAY!', 'ok', 'All set');
+    else if (r.updated) toast(`Updated to ${state.version ? 'v' + state.version : 'the latest version'}.`, 'ok', 'Modpack');
     else if (manual) toast('You already have the latest version.', 'info', 'Modpack');
   } catch (e) {
-    if (first) showSetupError(e.message);
-    else if (manual) toast(e.message, 'err', 'Uh oh');
-    else toast(e.message, 'warn', 'Couldn\'t check for updates');
+    syncError = e.message;
+    renderPack();
+    if (manual || !first) toast(e.message, manual ? 'err' : 'warn', manual ? 'Uh oh' : "Couldn't check for updates");
   } finally {
     syncing = false; updatePlay();
   }
 }
-$('#setupRetry').onclick = () => syncPack();
 
 // stop the window from navigating when files are dropped outside drop zones
 document.addEventListener('dragover', e => e.preventDefault());
@@ -554,7 +540,6 @@ let repo = '';
 (async () => {
   cfg = await call('config:get');
   state = await call('pack:state');
-  if (state) setupEl.classList.add('out');
   repo = (await call('app:info')).repo;
   await initSettings();
   slider($('#typeSeg'), 'button');
