@@ -252,8 +252,10 @@ async function installForgeLike(kind, mc, loaderVersion, javaw, onProgress, onLo
   const versionJson = JSON.parse(vj.getData().toString('utf8'));
   const id = versionJson.id;
 
-  // already installed?
-  if (fs.existsSync(versionJsonPath(id))) {
+  // Already installed? The installer writes the version JSON early and builds the patched
+  // game jars last, so only our own marker proves a run actually finished.
+  const marker = paths.shared('versions', id, '.installed');
+  if (fs.existsSync(marker) && fs.existsSync(versionJsonPath(id))) {
     try {
       const v = resolveVersion(id);
       if (libraryEntries(v).every(l => fs.existsSync(paths.shared('libraries', l.path)))) return id;
@@ -265,12 +267,20 @@ async function installForgeLike(kind, mc, loaderVersion, javaw, onProgress, onLo
 
   onProgress?.(`Installing ${kind === 'neoforge' ? 'NeoForge' : 'Forge'} (this takes a minute)`, 0, 1);
   const java = consoleJava(javaw);
-  let res = await runInstaller(java, file, ['--installClient', paths.shared()], onLog);
+  let flag = '--installClient';
+  let res = await runInstaller(java, file, [flag, paths.shared()], onLog);
   if (res.code !== 0 && /not a recognized option|UnrecognizedOption/i.test(res.out)) {
-    res = await runInstaller(java, file, ['--install-client', paths.shared()], onLog);
+    flag = '--install-client';
+    res = await runInstaller(java, file, [flag, paths.shared()], onLog);
+  }
+  // one slow connection fails the whole installer; files it already has are skipped on retry
+  for (let retry = 0; retry < 2 && res.code !== 0 && /failed to download/i.test(res.out); retry++) {
+    onLog?.('[Launcher] A download failed, trying the installer again');
+    res = await runInstaller(java, file, [flag, paths.shared()], onLog);
   }
   if (res.code !== 0) throw new Error(`Loader installer failed (exit ${res.code}). See the Console tab for details.`);
   if (!fs.existsSync(versionJsonPath(id))) throw new Error('Loader installer finished but the version was not created.');
+  fs.writeFileSync(marker, '');
   return id;
 }
 
