@@ -14,7 +14,7 @@ const call = async (...a) => {
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const PALETTE = ['#a6e22e', '#f4c542', '#4fe0b0', '#ff5d8f', '#5cc8ff', '#a78bfa', '#ff9f43', '#3fa65a'];
+const PALETTE = ['#a9c46a', '#e2b65f', '#86c4a4', '#d4768d', '#78b2be', '#a597c9', '#dd8b62', '#7fa36a'];
 const colorFor = s => PALETTE[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % PALETTE.length];
 const fmtNum = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
 const safeUrl = u => (typeof u === 'string' && /^https:\/\//.test(u) ? u : '');
@@ -287,7 +287,7 @@ async function renderAccount() {
   el.innerHTML = `
     <div class="face">${skin ? `<i class="base" style="background-image:url('${esc(skin)}')"></i><i class="hat" style="background-image:url('${esc(skin)}')"></i>` : ''}</div>
     <div class="acc-name">${esc(acc.name)}</div>
-    <div class="acc-badge">MICROSOFT ACCOUNT</div>
+    <div class="acc-badge">Microsoft account</div>
     <div class="grow"></div>
     <button class="btn ghost" id="logoutBtn">Sign out</button>`;
   $('#logoutBtn').onclick = async () => { await call('account:logout'); lastError = null; renderAccount(); };
@@ -304,9 +304,9 @@ function renderPack() {
   const modCount = state.files.filter(f => /^mods\/.+\.jar$/i.test(f)).length;
   const name = (state.name || 'Cheese Man One Year').trim();
   const m = name.match(/^(.*?)\s*[:\-–]?\s*(one year)$/i);
-  $('#heroTitle1').textContent = (m ? m[1] : name).toUpperCase();
-  $('#heroTitle2').textContent = m ? m[2].toUpperCase() : 'MODPACK';
-  $('#packTag').textContent = 'MODPACK · ' + (state.version ? 'v' + state.version : 'INSTALLED');
+  $('#heroTitle1').textContent = m ? m[1] : name;
+  $('#heroTitle2').textContent = m ? m[2] : 'Modpack';
+  $('#packTag').textContent = 'Modpack · ' + (state.version ? 'v' + state.version : 'installed');
   $('#packChips').innerHTML = [
     ['Minecraft ' + state.mc, 'var(--lime)'],
     [loaderName + (state.loaderVersion ? ' ' + state.loaderVersion : ''), 'var(--sky)'],
