@@ -69,6 +69,8 @@ input[type=range]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(-
 .crumb-sep { width: 4px; height: 4px; border-radius: 50%; background: var(--muted); margin: 0 4px; }
 .crumb { color: var(--muted); font-size: var(--fs-2); }
 .drag { flex: 1; }
+.update-pill { -webkit-app-region: no-drag; margin-right: 12px; padding: 4px 14px; border-radius: var(--pill); background: var(--accent); color: var(--bg); font-size: var(--fs-1); font-weight: 700; white-space: nowrap; }
+.update-pill[hidden] { display: none; }
 .win-btns { display: flex; height: 100%; -webkit-app-region: no-drag; }
 .win-btns button { width: 48px; display: grid; place-items: center; transition: background .15s; }
 .win-btns svg { width: 12px; height: 12px; stroke: var(--text); fill: none; stroke-width: 1.2; }

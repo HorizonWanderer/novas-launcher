@@ -19,6 +19,7 @@ const minecraft = require('./core/minecraft');
 const { ensureJava } = require('./core/java');
 const { PACK_REPO } = require('./core/source');
 const { tag, isNetwork } = require('./core/errors');
+const updater = require('./updater');
 
 let win;
 let game = null; // running child process
@@ -69,7 +70,7 @@ function createWindow() {
 }
 
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-app.whenReady().then(createWindow);
+app.whenReady().then(() => { createWindow(); updater.init(s => send('update:state', s)); });
 app.on('window-all-closed', () => app.quit());
 
 // ───────────── helpers ─────────────
@@ -104,6 +105,16 @@ ipcMain.on('win:close', () => win.close());
 handle('app:info', () => ({ version: app.getVersion(), totalMb: config.totalMb, root: paths.root(), repo: PACK_REPO }));
 handle('config:get', () => config.get());
 handle('config:set', patch => config.set(patch));
+
+// ───────────── launcher updates ─────────────
+
+handle('update:state', () => updater.get());
+handle('update:check', () => updater.check());
+handle('update:install', () => {
+  if (game || busy) throw new Error('Close Minecraft or wait for the current download first.');
+  updater.install();
+});
+handle('update:page', () => shell.openExternal('https://github.com/HorizonWanderer/novas-launcher/releases/latest'));
 
 // ───────────── account ─────────────
 

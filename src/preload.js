@@ -15,7 +15,7 @@ contextBridge.exposeInMainWorld('nova', {
   },
   pathForFile: file => webUtils.getPathForFile(file),
   on: (ch, fn) => {
-    const allowed = ['progress', 'log', 'game:state', 'win:max', 'pack:offline'];
+    const allowed = ['progress', 'log', 'game:state', 'win:max', 'pack:offline', 'update:state'];
     if (!allowed.includes(ch)) return;
     ipcRenderer.on(ch, (_e, data) => fn(data));
   },

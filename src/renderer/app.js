@@ -599,6 +599,44 @@ async function initSettings() {
   };
 }
 
+// ───────────── launcher updates ─────────────
+let appVersion = '';
+let update = null;
+
+function renderUpdate(next) {
+  const wasReady = update?.status === 'ready';
+  update = next;
+  const { status, version, percent, portable } = update;
+  const text = {
+    idle: 'Updates are checked automatically.',
+    checking: 'Checking for a new version…',
+    current: 'You have the latest version.',
+    downloading: `Downloading v${version}… ${percent}%`,
+    ready: `v${version} is downloaded. Restart to install it, or it installs when you close the launcher.`,
+    error: "Couldn't check for a new version. Try again later.",
+    unsupported: portable ? "The portable version doesn't update itself. Get new versions from GitHub." : 'Development build: updates are off.',
+  }[status];
+  $('#updateInfo').textContent = `Version ${appVersion}. ${text}`;
+  const btn = $('#updateBtn');
+  btn.textContent = status === 'ready' ? 'Restart to update' : portable ? 'Open download page' : 'Check for update';
+  btn.disabled = status === 'checking' || status === 'downloading' || (status === 'unsupported' && !portable);
+  $('#updatePill').hidden = status !== 'ready';
+  if (status === 'ready' && !wasReady) toast('Restart the launcher to install it.', 'info', `Launcher v${version} is ready`);
+}
+
+const installUpdate = () => attempt(() => call('update:install')).catch(() => {});
+
+async function initUpdates() {
+  appVersion = (await call('app:info')).version;
+  api.on('update:state', renderUpdate);
+  renderUpdate(await call('update:state'));
+  $('#updatePill').onclick = installUpdate;
+  $('#updateBtn').onclick = () => {
+    if (update.status === 'ready') installUpdate();
+    else call(update.portable ? 'update:page' : 'update:check');
+  };
+}
+
 // ───────────── modpack sync (GitHub) ─────────────
 const updatePlay = () => renderLaunch();
 
@@ -642,6 +680,7 @@ let repo = '';
   state = await call('pack:state');
   repo = (await call('app:info')).repo;
   await initSettings();
+  await initUpdates();
   slider($('#typeSeg'), 'button');
   slider($('.subtabs'), '[data-sub]', 'line');
   $$('#typeSeg button, .subtabs [data-sub]').forEach(b => b.addEventListener('click', () => requestAnimationFrame(placeAll)));

@@ -40,6 +40,7 @@
       <div class="crumb" id="crumb" aria-live="polite">Home</div>
     </div>
     <div class="drag"></div>
+    <button class="update-pill" id="updatePill" hidden>Restart to update</button>
     <div class="win-btns">
       <button id="wMin" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
       <button id="wMax" title="Maximize" aria-label="Maximize"><svg viewBox="0 0 12 12"><rect id="wMaxIcon" x="2.5" y="2.5" width="7" height="7"/><path id="wRestIcon" d="M4 2.5h5.500v5.500M2.500 4h5.500v5.500h-5.500z" hidden/></svg></button>
@@ -247,6 +248,13 @@
               <button data-accent="berry" title="Wild Berry"></button>
               <button data-accent="firefly" title="Firefly"></button>
               <button data-accent="aurora" title="Aurora"></button>
+            </div>
+          </div>
+          <div class="card setting-card" style="--c:var(--mint)">
+            <h3>Launcher</h3>
+            <p class="muted small" id="updateInfo" role="status"></p>
+            <div class="row wrap">
+              <button class="btn" id="updateBtn">Check for update</button>
             </div>
           </div>
           <div class="card setting-card" style="--c:var(--violet)">
