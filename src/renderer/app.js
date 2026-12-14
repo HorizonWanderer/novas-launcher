@@ -147,7 +147,26 @@ function show(view) {
   if (view === 'shots') refreshShots();
   if (view === 'console') scrollConsole(true);
 }
-$$('.nav').forEach(n => n.onclick = () => show(n.dataset.view));
+$$('.nav').forEach(n => n.onclick = () => { show(n.dataset.view); eggTap(n.dataset.view); });
+
+// Easter egg: Home, Home, Home, Console within 5 seconds plays a video.
+const EGG = 'home,home,home,console';
+let eggTaps = [];
+function eggTap(view) {
+  const now = performance.now();
+  eggTaps = [...eggTaps, { view, now }].slice(-4);
+  if (eggTaps.map(t => t.view).join() !== EGG || now - eggTaps[0].now > 5000) return;
+  eggTaps = [];
+  $('#egg').hidden = false;
+  const v = $('#eggVideo');
+  v.currentTime = 0;
+  v.play().catch(closeEgg);
+  $('#eggClose').focus();
+}
+function closeEgg() { $('#eggVideo').pause(); $('#egg').hidden = true; }
+$('#eggVideo').onended = closeEgg;
+$('#eggClose').onclick = closeEgg;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeEgg(); });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-open]');
   if (b) call('shell:open', b.dataset.open);
