@@ -1,12 +1,27 @@
 # Nova's Launcher
 
 A forest-themed Minecraft launcher for one modpack: **Cheese Man One Year**.
-The modpack lives in [`pack/`](pack/) in this repo and updates itself on every friend's
-client. There is no import step.
+The modpack is attached to this repo's `modpack` release (or lives in [`pack/`](pack/))
+and updates itself on every friend's client. There is no import step.
 
 - Run in dev: `npm install` then `npm start`
 - Build installers: `npm run dist` (outputs to `dist/`)
-- Publish a pack update: replace the file in `pack/` and push.
+- Publish a pack update: see below.
+
+## Publishing a modpack
+
+The pack can be a Modrinth `.mrpack`, a CurseForge `.zip`, or a plain `.zip` of a game
+folder (`mods`, `config`, and optionally `defaultconfigs`, `kubejs`, `resourcepacks`,
+`shaderpacks`).
+
+1. On GitHub, create a release tagged `modpack` and tick **Set as a pre-release**. Without
+   that tick it hides the launcher's own updates.
+2. Attach the pack file, up to 2 GB.
+3. For an update, attach a file with a higher version in its name and delete the old one.
+
+A plain zip is assumed to be Minecraft 1.21.1 with NeoForge 21.1.268. To change that,
+put a `nova-pack.json` beside `mods`:
+`{ "version": "1.1.0", "minecraft": "1.21.1", "loader": "neoforge", "loaderVersion": "21.1.268" }`
 
 ## Publishing a launcher update
 

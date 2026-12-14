@@ -1,6 +1,6 @@
 {
   "name": "novas-launcher",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Forest-themed Minecraft launcher for Cheese Man One Year",
   "main": "src/main.js",
   "scripts": {
