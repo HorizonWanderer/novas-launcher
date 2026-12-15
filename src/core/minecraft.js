@@ -312,7 +312,7 @@ function collectArgs(list, features, vars) {
   return out;
 }
 
-function launch(prepared, { javaw, account, settings, onLog }) {
+function launch(prepared, { javaw, account, settings, onLog, stdio }) {
   const { version: v, libs, jarPath, nativesDir, logArg, gameAssets } = prepared;
   const cp = [];
   const seen = new Set();
@@ -363,9 +363,9 @@ function launch(prepared, { javaw, account, settings, onLog }) {
 
   const args = [...jvm, v.mainClass, ...game];
   onLog?.(`[Launcher] Starting ${v.id} with ${javaw}`);
-  const child = spawn(javaw, args, { cwd: paths.instance(), windowsHide: false });
-  child.stdout.on('data', log4jParser(onLog));
-  child.stderr.on('data', d => d.toString().split(/\r?\n/).filter(Boolean).forEach(l => onLog?.(l)));
+  // Detached, so closing the launcher leaves the game running (see core/session.js).
+  const child = spawn(javaw, args, { cwd: paths.instance(), windowsHide: false, detached: true, stdio });
+  child.unref();
   return child;
 }
 
@@ -404,4 +404,4 @@ function log4jParser(onLog) {
   };
 }
 
-module.exports = { ensureVanillaJson, resolveVersion, prepareVersion, installLoader, launch };
+module.exports = { ensureVanillaJson, resolveVersion, prepareVersion, installLoader, launch, log4jParser };

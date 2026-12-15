@@ -15,6 +15,11 @@ const DEFAULTS = {
   afterLaunch: 'minimize', // minimize | keep | close
   curseforgeKey: '',
   accent: 'forest',
+  scene: 'forest',
+  effects: true, // moving snow, leaves, petals and fireflies
+  music: true,
+  musicVolume: 10, // percent; deliberately quiet
+  session: null, // { pid, started } while a game is running
   stats: { totalSeconds: 0, sessions: 0, firstPlayed: null, lastPlayed: null },
 };
 

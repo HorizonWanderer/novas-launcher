@@ -19,10 +19,11 @@ const minecraft = require('./core/minecraft');
 const { ensureJava } = require('./core/java');
 const { PACK_REPO } = require('./core/source');
 const { tag, isNetwork } = require('./core/errors');
+const session = require('./core/session');
 const updater = require('./updater');
 
 let win;
-let game = null; // running child process
+let game = null; // the running game: { pid, started }
 let busy = false;
 
 function send(ch, data) {
@@ -126,8 +127,15 @@ handle('account:logout', () => auth.logout());
 
 handle('pack:state', () => modpack.getState());
 // Install or update from the GitHub-hosted pack (also the first-run install).
-handle('pack:sync', () => guarded(() => modpack.sync(packOpts())));
+handle('pack:sync', async () => {
+  await resumed();
+  // the running game has its mod jars locked, so updates wait until it closes
+  if (game) return { state: modpack.getState(), updated: false, running: true };
+  return guarded(() => modpack.sync(packOpts()));
+});
 handle('pack:repair', () => guarded(async () => {
+  await resumed();
+  if (game) throw new Error('Close Minecraft before repairing the modpack.');
   const st = await modpack.repair(packOpts());
   fs.rmSync(paths.packDir('client-synced.json'), { force: true });
   return st;
@@ -178,10 +186,53 @@ handle('screenshots:delete', name => fs.rmSync(paths.instance('screenshots', pat
 
 // ───────────── play ─────────────
 
-handle('game:running', () => !!game);
-handle('game:kill', () => { if (game) game.kill(); });
+/** Track a running game: stream its log, and record playtime and crashes when it exits. */
+function watch(pid, started, { child, reattached = false } = {}) {
+  const stopTail = session.follow({ onOut: minecraft.log4jParser(log), onErr: log, fromEnd: reattached });
+  let poll = null;
+  const finish = code => {
+    if (game?.pid !== pid) return;
+    clearInterval(poll);
+    stopTail();
+    game = null;
+    addPlaytime(started, Date.now());
+    let crash = null;
+    if (code !== 0) {
+      const dir = paths.instance('crash-reports');
+      if (fs.existsSync(dir)) {
+        const recent = fs.readdirSync(dir).map(f => path.join(dir, f)).filter(f => fs.statSync(f).mtimeMs > started);
+        crash = recent[0] || null;
+      }
+    }
+    log(code === null ? '[Launcher] Game closed' : `[Launcher] Game exited with code ${code}`);
+    // a reattached game has no exit code, so only a new crash report marks it as a crash
+    send('game:state', { running: false, code: code === null ? (crash ? 1 : 0) : code, crash });
+    if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.focus(); }
+  };
+  game = { pid, started };
+  if (child) child.on('exit', code => finish(code ?? 1));
+  else poll = setInterval(() => { if (!session.alive(pid)) finish(null); }, 2000);
+}
+
+function addPlaytime(started, ended) {
+  const s = config.get().stats;
+  config.set({ session: null, stats: { ...s, totalSeconds: s.totalSeconds + Math.max(0, Math.round((ended - started) / 1000)) } });
+}
+
+/** Pick up a game that was still running when the launcher was last closed. */
+let resumePromise = null;
+const resumed = () => (resumePromise ||= (async () => {
+  const saved = config.get().session;
+  if (!saved) return;
+  if (await session.isRunning(saved.pid)) watch(saved.pid, saved.started, { reattached: true });
+  else addPlaytime(saved.started, session.lastActivity());
+})());
+
+handle('game:running', async () => { await resumed(); return !!game; });
+handle('game:kill', () => { if (game) process.kill(game.pid); });
 
 handle('game:play', () => guarded(async () => {
+  await resumed();
   if (game) throw new Error('The game is already running.');
   const settings = config.get();
   let state = modpack.getState();
@@ -226,35 +277,25 @@ handle('game:play', () => guarded(async () => {
 
   progress('Launching!', 1, 1);
   const started = Date.now();
-  game = minecraft.launch(prepared, { javaw, account, settings, onLog: log });
-  send('game:state', { running: true });
+  const output = session.openOutput();
+  let child;
+  try { child = minecraft.launch(prepared, { javaw, account, settings, onLog: log, stdio: output.stdio }); }
+  finally { output.close(); }
+  await new Promise((resolve, reject) => {
+    child.once('spawn', resolve);
+    child.once('error', e => reject(new Error(`Failed to start Java: ${e.message}`)));
+  });
 
   const stats = { ...settings.stats, sessions: settings.stats.sessions + 1, lastPlayed: new Date().toISOString() };
   if (!stats.firstPlayed) stats.firstPlayed = stats.lastPlayed;
-  config.set({ stats });
+  config.set({ stats, session: { pid: child.pid, started } });
+  watch(child.pid, started, { child });
+  send('game:state', { running: true });
 
   setTimeout(() => {
     if (!game) return;
     if (settings.afterLaunch === 'minimize') win.minimize();
     if (settings.afterLaunch === 'close') app.quit();
   }, 4000);
-
-  game.on('error', e => log(`[Launcher] Failed to start Java: ${e.message}`));
-  game.on('close', code => {
-    game = null;
-    const s = config.get().stats;
-    config.set({ stats: { ...s, totalSeconds: s.totalSeconds + Math.round((Date.now() - started) / 1000) } });
-    let crash = null;
-    if (code !== 0) {
-      const dir = paths.instance('crash-reports');
-      if (fs.existsSync(dir)) {
-        const recent = fs.readdirSync(dir).map(f => path.join(dir, f)).filter(f => fs.statSync(f).mtimeMs > started);
-        crash = recent[0] || null;
-      }
-    }
-    log(`[Launcher] Game exited with code ${code}`);
-    send('game:state', { running: false, code, crash });
-    if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.focus(); }
-  });
   return true;
 }));

@@ -28,8 +28,12 @@
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.500 14.500L6 12l1.400-1.400 3.100 3.100 6.100-6.100L18 9z"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 2l11 19H1zm-1 7v6h2V9zm0 8v2h2v-2z"/></symbol>
   <symbol id="i-error" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.500 12.600L15 16l-3-3-3 3-1.500-1.400L10.600 12 7.500 9.400 9 8l3 3 3-3 1.500 1.400L13.400 12z"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zm12.500-.8a5 5 0 0 1 0 7.600l-1.300-1.500a3 3 0 0 0 0-4.600zM18 5.200a9 9 0 0 1 0 13.600l-1.300-1.500a7 7 0 0 0 0-10.600z"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zm12-.4l2.500 2.500 2.500-2.500 1.400 1.400-2.500 2.500 2.500 2.500-1.400 1.400-2.500-2.500-2.500 2.500-1.400-1.400 2.500-2.500-2.500-2.500z"/></symbol>
   </defs></svg>
   <canvas id="forest"></canvas>
+  <canvas id="weather"></canvas>
+  <audio id="bgm" preload="none"></audio>
 
   <!-- title bar -->
   <header class="titlebar">
@@ -41,6 +45,9 @@
     </div>
     <div class="drag"></div>
     <button class="update-pill" id="updatePill" hidden>Restart to update</button>
+    <button class="music-btn" id="musicBtn" aria-pressed="true">
+      <svg class="i"><use id="musicIco" href="#i-sound"/></svg><span id="musicLabel">Music on</span>
+    </button>
     <div class="win-btns">
       <button id="wMin" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
       <button id="wMax" title="Maximize" aria-label="Maximize"><svg viewBox="0 0 12 12"><rect id="wMaxIcon" x="2.5" y="2.5" width="7" height="7"/><path id="wRestIcon" d="M4 2.5h5.500v5.500M2.500 4h5.500v5.500h-5.500z" hidden/></svg></button>
@@ -241,14 +248,38 @@
           </div>
           <div class="card setting-card" style="--c:var(--berry)">
             <h3>Appearance</h3>
+            <label class="lbl">Scene</label>
+            <div class="scenes" id="scenes">
+              <button data-scene="forest"><i></i><span>Forest</span></button>
+              <button data-scene="winter"><i></i><span>Snowfall</span></button>
+              <button data-scene="autumn"><i></i><span>Autumn</span></button>
+              <button data-scene="blossom"><i></i><span>Blossom</span></button>
+              <button data-scene="sunset"><i></i><span>Sunset</span></button>
+              <button data-scene="night"><i></i><span>Cheese Moon</span></button>
+            </div>
             <label class="lbl">Accent</label>
             <div class="swatches" id="swatches">
-              <button data-accent="forest" title="Forest"></button>
-              <button data-accent="cheddar" title="Cheddar"></button>
-              <button data-accent="berry" title="Wild Berry"></button>
-              <button data-accent="firefly" title="Firefly"></button>
-              <button data-accent="aurora" title="Aurora"></button>
+              <button data-accent="forest" title="Forest" aria-label="Forest"></button>
+              <button data-accent="cheddar" title="Cheddar" aria-label="Cheddar"></button>
+              <button data-accent="berry" title="Wild Berry" aria-label="Wild Berry"></button>
+              <button data-accent="firefly" title="Firefly" aria-label="Firefly"></button>
+              <button data-accent="aurora" title="Aurora" aria-label="Aurora"></button>
+              <button data-accent="ember" title="Ember" aria-label="Ember"></button>
+              <button data-accent="lavender" title="Lavender" aria-label="Lavender"></button>
+              <button data-accent="frost" title="Frost" aria-label="Frost"></button>
+              <button data-accent="blossom" title="Blossom" aria-label="Blossom"></button>
+              <button data-accent="coral" title="Coral" aria-label="Coral"></button>
+              <button data-accent="lemon" title="Lemon" aria-label="Lemon"></button>
+              <button data-accent="birch" title="Birch" aria-label="Birch"></button>
             </div>
+            <label class="toggle"><input type="checkbox" id="effects" /><span></span>Falling snow, leaves and fireflies</label>
+          </div>
+          <div class="card setting-card" style="--c:var(--violet)">
+            <h3>Music</h3>
+            <label class="toggle"><input type="checkbox" id="musicOn" /><span></span>Play background music</label>
+            <label class="lbl" for="musicVol">Volume</label>
+            <div class="ram-row"><input type="range" id="musicVol" min="1" max="100" /><div class="ram-val" id="musicVolVal"></div></div>
+            <p class="muted small">The speaker button at the top of the window turns music on and off from any page. It goes quiet by itself while Minecraft is running.</p>
           </div>
           <div class="card setting-card" style="--c:var(--mint)">
             <h3>Launcher</h3>

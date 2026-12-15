@@ -86,9 +86,13 @@ Fabric 1.20.1 and Forge 1.20.1-47.3.0 have been verified to boot. NeoForge and Q
 7. `mods.sync()`.
 8. `launch()`.
 
+The game is spawned detached with stdout/stderr going to `game-out.log` / `game-err.log` (never pipes), so closing the launcher leaves Minecraft running. `core/session.js` tails those files and `config.session` lets a reopened launcher pick the game back up; `pack:sync` does nothing while it runs.
+
 When the game exits, main updates `config.stats` (playtime, sessions, `firstPlayed` for the "Day X of 365" ring) and reports any crash report newer than the launch.
 
-**Renderer.** `index.html` plus one `app.js` (views toggled by `.view.active`), `forest.js` (canvas background exposing `window.forestFx.setEnabled`) and `styles.css`.
+**Renderer.** `index.html` plus one `app.js` (views toggled by `.view.active`), `forest.js` (canvas background and scenes, exposing `window.forestFx.setScene/setEnabled/setPaused`) and `styles.css`.
 
 - Theme colours are CSS variables. Accent presets are `body[data-accent=...]` overriding `--accent`, `--accent2` and `--accent3`. The palette is forest green with multicolour accents (lime, gold/"cheese", berry, sky, violet, mint, amber); keep new UI consistent with it.
+- A scene is an entry in `SCENES` (forest.js), a `body[data-scene=...]` panel tint and a preview tile in Settings.
+- Background music is `renderer/music/*.mp3` (listed in `TRACKS` in app.js, unpacked from the asar). It stays quiet while the game runs.
 - Anything that comes from the Modrinth API or from filenames must go through `esc()`, and image URLs through `safeUrl()`, before reaching `innerHTML`.

@@ -161,9 +161,10 @@ function eggTap(view) {
   const v = $('#eggVideo');
   v.currentTime = 0;
   v.play().catch(closeEgg);
+  updateMusic();
   $('#eggClose').focus();
 }
-function closeEgg() { $('#eggVideo').pause(); $('#egg').hidden = true; }
+function closeEgg() { $('#eggVideo').pause(); $('#egg').hidden = true; updateMusic(); }
 $('#eggVideo').onended = closeEgg;
 $('#eggClose').onclick = closeEgg;
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeEgg(); });
@@ -335,13 +336,22 @@ function renderPack() {
   renderSyncInfo(); scheduleStatus();
 }
 
+// Calendar days since the first Play: it becomes "Day 2" at midnight, not 24 hours later.
+function renderDay() {
+  const now = new Date();
+  const first = cfg.stats.firstPlayed ? new Date(cfg.stats.firstPlayed) : now;
+  const dayStamp = d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); // UTC math, so DST can't skew it
+  const day = Math.min(365, Math.max(1, (dayStamp(now) - dayStamp(first)) / 86400000 + 1));
+  tween($('#statDay'), day, v => day >= 365 ? 'One year' : 'Day ' + Math.round(v));
+  tween($('#statDayLeft'), 365 - day);
+  $('#dayRing').style.strokeDashoffset = String(113.1 * (1 - day / 365));
+}
+setInterval(() => { if (cfg.stats) renderDay(); }, 60000); // the launcher may stay open past midnight
+addEventListener('focus', () => { if (cfg.stats) renderDay(); });
+
 async function renderStats() {
   const s = cfg.stats;
-  const first = s.firstPlayed ? new Date(s.firstPlayed) : new Date();
-  const day = Math.min(365, Math.floor((Date.now() - first.getTime()) / 86400000) + 1);
-  tween($('#statDay'), day, v => day >= 365 ? 'One year' : 'Day ' + Math.round(v));
-  tween($('#statDayLeft'), Math.max(0, 365 - day));
-  $('#dayRing').style.strokeDashoffset = String(113.1 * (1 - day / 365));
+  renderDay();
   tween($('#statTime'), s.totalSeconds, v => { const hh = Math.floor(v / 3600), mm = Math.floor((v % 3600) / 60); return hh ? `${hh}h ${mm}m` : `${mm}m`; });
   tween($('#statSessions'), s.sessions);
   try {
@@ -352,6 +362,8 @@ async function renderStats() {
 
 function setRunning(r) {
   running = r;
+  updateMusic();
+  window.forestFx.setPaused(r);
   $('#killBtn').hidden = !r;
   prog = { stage: '', done: 0, total: 0 };
   renderLaunch();
@@ -568,8 +580,73 @@ $('#lbOpen').onclick = () => call('shell:openFile', currentShot.path);
 $('#lbDelete').onclick = async () => { await call('screenshots:delete', currentShot.name); closeLight(); refreshShots(); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLight(); });
 
+// ───────────── music ─────────────
+const TRACKS = ['music/resonance.mp3', 'music/luminescence.mp3'];
+const bgm = $('#bgm');
+let track = 0, fadeTimer = 0;
+function loadTrack(i) { track = i % TRACKS.length; bgm.src = TRACKS[track]; }
+bgm.onended = () => { loadTrack(track + 1); updateMusic(); };
+
+/** Music plays only while it is switched on and nothing else wants the speakers. */
+function updateMusic() {
+  if (cfg.music === undefined) return; // settings not loaded yet
+  const on = cfg.music;
+  $('#musicBtn').setAttribute('aria-pressed', String(on));
+  $('#musicBtn').title = on ? 'Turn background music off' : 'Turn background music on';
+  $('#musicIco').setAttribute('href', on ? '#i-sound' : '#i-mute');
+  $('#musicLabel').textContent = on ? 'Music on' : 'Music off';
+  $('#musicOn').checked = on;
+
+  const play = on && !running && $('#egg').hidden;
+  const target = play ? cfg.musicVolume / 100 : 0;
+  clearInterval(fadeTimer);
+  if (play && bgm.paused) {
+    if (!bgm.src) loadTrack(0);
+    bgm.volume = 0;
+    bgm.play().catch(() => {});
+  }
+  const settle = () => { bgm.volume = target; clearInterval(fadeTimer); if (!play) bgm.pause(); };
+  // timers crawl in a hidden window, so skip the fade there; switching off is instant too
+  if (document.hidden || !on) return settle();
+  const step = (target - bgm.volume) / 12;
+  let left = 12;
+  fadeTimer = setInterval(() => {
+    if (--left <= 0) return settle();
+    bgm.volume = Math.min(1, Math.max(0, bgm.volume + step));
+  }, 50);
+}
+
+async function setMusic(on) {
+  await saveCfg({ music: on });
+  updateMusic();
+}
+
+function initMusic() {
+  const vol = $('#musicVol');
+  vol.value = cfg.musicVolume;
+  const paint = () => {
+    $('#musicVolVal').textContent = vol.value + '%';
+    vol.style.setProperty('--p', ((vol.value - vol.min) / (vol.max - vol.min)) * 100 + '%');
+  };
+  paint();
+  vol.oninput = () => { paint(); cfg.musicVolume = +vol.value; updateMusic(); };
+  vol.onchange = () => saveCfg({ musicVolume: +vol.value });
+  $('#musicOn').onchange = e => setMusic(e.target.checked);
+  $('#musicBtn').onclick = () => setMusic(!cfg.music);
+  updateMusic();
+}
+
 // ───────────── settings ─────────────
 async function saveCfg(patch) { cfg = await call('config:set', patch); }
+
+function applyScene(scene) {
+  document.body.dataset.scene = scene;
+  $$('#scenes button').forEach(b => {
+    b.classList.toggle('active', b.dataset.scene === scene);
+    b.setAttribute('aria-pressed', String(b.dataset.scene === scene));
+  });
+  window.forestFx.setScene(scene);
+}
 
 function applyAccent(a) {
   document.body.dataset.accent = a;
@@ -601,6 +678,12 @@ async function initSettings() {
 
   applyAccent(cfg.accent);
   $$('#swatches button').forEach(b => b.onclick = () => { applyAccent(b.dataset.accent); saveCfg({ accent: b.dataset.accent }); });
+  applyScene(cfg.scene);
+  $$('#scenes button').forEach(b => b.onclick = () => { applyScene(b.dataset.scene); saveCfg({ scene: b.dataset.scene }); });
+  window.forestFx.setEnabled(cfg.effects);
+  bind('effects', 'effects', 'checked');
+  $('#effects').addEventListener('change', e => window.forestFx.setEnabled(e.target.checked));
+  initMusic();
 
   $('#rootPath').textContent = info.root;
 
@@ -676,7 +759,8 @@ async function syncPack({ manual = false } = {}) {
   try {
     const r = await call('pack:sync');
     state = r.state; online = true; renderPack();
-    if (first) toast('The modpack is installed and ready.', 'ok', 'All set');
+    if (r.running) { if (manual) toast('Close Minecraft first, then check again.', 'info', 'Modpack'); }
+    else if (first) toast('The modpack is installed and ready.', 'ok', 'All set');
     else if (r.updated) toast(`Updated to ${state.version ? 'v' + state.version : 'the latest version'}.`, 'ok', 'Modpack');
     else if (manual) toast('You already have the latest version.', 'info', 'Modpack');
   } catch (e) {
