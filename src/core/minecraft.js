@@ -11,6 +11,12 @@ const MANIFEST = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.jso
 const LIBRARIES = 'https://libraries.minecraft.net/';
 const RESOURCES = 'https://resources.download.minecraft.net/';
 const ARCH = process.arch === 'ia32' ? 'x86' : process.arch;
+// names Mojang's version JSONs use for this OS: rule names, legacy natives keys, modern natives suffix
+const OS = process.platform === 'darwin'
+  ? { rule: 'osx', legacy: 'osx', modern: 'natives-macos', libs: /\.(dylib|jnilib)$/i }
+  : process.platform === 'linux'
+    ? { rule: 'linux', legacy: 'linux', modern: 'natives-linux', libs: /\.so(\.\d+)*$/i }
+    : { rule: 'windows', legacy: 'windows', modern: 'natives-windows', libs: /\.dll$/i };
 
 const versionJsonPath = id => paths.shared('versions', id, `${id}.json`);
 const readJson = f => JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -23,7 +29,7 @@ function rulesAllow(rules, features = {}) {
   for (const r of rules) {
     let match = true;
     if (r.os) {
-      if (r.os.name && r.os.name !== 'windows') match = false;
+      if (r.os.name && r.os.name !== OS.rule) match = false;
       if (r.os.arch && r.os.arch !== ARCH) match = false;
       if (r.os.version) {
         try { if (!new RegExp(r.os.version).test(os.release())) match = false; } catch { /* ignore bad regex */ }
@@ -44,10 +50,12 @@ const libKey = name => {
 
 const wrongArchNative = name => {
   const c = name.split(':')[3] || '';
-  if (!c.startsWith('natives-windows')) return false;
+  // other platforms' natives (e.g. natives-windows on a Mac) are never needed
+  if (c.startsWith('natives-') && !c.startsWith(OS.modern)) return true;
+  if (!c.startsWith(OS.modern)) return false;
   if (c.endsWith('-x86')) return ARCH !== 'x86';
   if (c.endsWith('-arm64')) return ARCH !== 'arm64';
-  return false; // plain natives-windows = x64
+  return false; // plain natives-<os> = x64
 };
 
 // ───────────────────────── vanilla ─────────────────────────
@@ -100,9 +108,12 @@ function resolveVersion(id) {
 
 function libraryEntries(v) {
   const out = []; // {path, url, sha1, size, native: bool, classpath: bool}
+  // On Apple Silicon, prefer the arm64 natives; the plain (x64) ones would shadow them.
+  const hasArm64 = new Set(v.libraries.filter(l => l.name.endsWith(`:${OS.modern}-arm64`)).map(l => libKey(l.name).replace(/:[^:]*$/, '')));
   for (const lib of v.libraries) {
     if (!rulesAllow(lib.rules)) continue;
     if (wrongArchNative(lib.name)) continue;
+    if (ARCH === 'arm64' && (lib.name.split(':')[3] || '') === OS.modern && hasArm64.has(libKey(lib.name).replace(/:[^:]*$/, ''))) continue;
     const isModernNative = (lib.name.split(':')[3] || '').startsWith('natives-');
     const art = lib.downloads?.artifact;
     if (art) {
@@ -114,7 +125,7 @@ function libraryEntries(v) {
       out.push({ path: p, url: base + p, sha1: lib.sha1, native: isModernNative, classpath: true });
     }
     // legacy natives (pre-1.19)
-    const nativeKey = lib.natives?.windows?.replace('${arch}', ARCH === 'x86' ? '32' : '64');
+    const nativeKey = lib.natives?.[OS.legacy]?.replace('${arch}', ARCH === 'x86' ? '32' : '64');
     const cls = nativeKey && lib.downloads?.classifiers?.[nativeKey];
     if (cls) out.push({ path: cls.path, url: cls.url, sha1: cls.sha1, size: cls.size, native: true, classpath: false });
   }
@@ -191,7 +202,7 @@ async function prepareVersion(id, onProgress) {
     const zip = new AdmZip(paths.shared('libraries', l.path));
     for (const e of zip.getEntries()) {
       if (e.isDirectory || e.entryName.startsWith('META-INF')) continue;
-      if (!/\.(dll)$/i.test(e.entryName)) continue;
+      if (!OS.libs.test(e.entryName)) continue;
       if (ARCH !== 'x86' && /\/x86\//.test(e.entryName)) continue;
       if (ARCH !== 'arm64' && /\/arm64\//.test(e.entryName)) continue;
       const dest = path.join(nativesDir, path.basename(e.entryName));
@@ -327,8 +338,8 @@ function launch(prepared, { javaw, account, settings, onLog, stdio }) {
     natives_directory: nativesDir,
     launcher_name: 'NovasLauncher',
     launcher_version: '1.0',
-    classpath: cp.join(';'),
-    classpath_separator: ';',
+    classpath: cp.join(path.delimiter),
+    classpath_separator: path.delimiter,
     library_directory: paths.shared('libraries'),
     version_name: v.id,
     auth_player_name: account.name,

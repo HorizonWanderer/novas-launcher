@@ -6,7 +6,8 @@
   "scripts": {
     "start": "electron .",
     "icon": "node build/make-icon.js",
-    "dist": "electron-builder --win portable nsis --publish never"
+    "dist": "electron-builder --win portable nsis --publish never",
+    "dist:mac": "electron-builder --mac dmg zip --publish never"
   },
   "author": "Nova",
   "license": "UNLICENSED",
@@ -47,6 +48,19 @@
         "nsis"
       ],
       "signAndEditExecutable": true
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.games",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    },
+    "dmg": {
+      "artifactName": "NovasLauncher-${arch}.dmg"
     },
     "portable": {
       "artifactName": "NovasLauncher-Portable.exe"

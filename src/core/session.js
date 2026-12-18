@@ -62,6 +62,11 @@ function alive(pid) {
 /** Is the saved pid still our game? Windows reuses pids, so also check it is a Java process. */
 function isRunning(pid) {
   if (!pid || !alive(pid)) return Promise.resolve(false);
+  if (process.platform !== 'win32') {
+    return new Promise(resolve => {
+      execFile('ps', ['-p', String(pid), '-o', 'comm='], (e, stdout) => resolve(!!e || /java/i.test(stdout)));
+    });
+  }
   return new Promise(resolve => {
     execFile('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { windowsHide: true },
       (e, stdout) => resolve(!!e || /^"javaw?\.exe"/im.test(stdout)));

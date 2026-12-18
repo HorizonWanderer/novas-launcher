@@ -1,0 +1,50 @@
+name: Mac build
+
+# Builds the Mac app for both chip types. It never publishes a release.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'claude/mac-*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-latest }
+          - { arch: x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Check Java and game files on a real Mac
+        run: node build/ci-mac-check.js
+      - name: Build the app
+        run: npx electron-builder --mac dmg zip --${{ matrix.arch }} --publish never
+      - name: Check the signature and open the app
+        run: |
+          app=$(echo dist/mac*/*.app)
+          codesign --verify --deep --strict "$app"
+          NOVA_ROOT="$RUNNER_TEMP/nova" NOVA_SHOT="$RUNNER_TEMP/launcher.png" "$app/Contents/MacOS/Novas Launcher" &
+          pid=$!
+          for i in $(seq 60); do kill -0 $pid 2>/dev/null || break; sleep 2; done
+          kill $pid 2>/dev/null || true
+          test -s "$RUNNER_TEMP/launcher.png"
+          echo "::notice::The ${{ matrix.arch }} app opened and drew its window"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NovasLauncher-mac-${{ matrix.arch }}
+          path: dist/*.dmg
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot-${{ matrix.arch }}
+          path: ${{ runner.temp }}/launcher.png

@@ -716,7 +716,7 @@ function renderUpdate(next) {
     downloading: `Downloading v${version}… ${percent}%`,
     ready: `v${version} is downloaded. Restart to install it, or it installs when you close the launcher.`,
     error: "Couldn't check for a new version. Try again later.",
-    unsupported: portable ? "The portable version doesn't update itself. Get new versions from GitHub." : 'Development build: updates are off.',
+    unsupported: portable ? "This version doesn't update itself. Get new versions from GitHub." : 'Development build: updates are off.',
   }[status];
   $('#updateInfo').textContent = `Version ${appVersion}. ${text}`;
   const btn = $('#updateBtn');

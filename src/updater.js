@@ -8,9 +8,12 @@ const RECHECK_MS = 4 * 60 * 60 * 1000;
 
 // dev-only: NOVA_UPDATE_CONFIG=<app-update.yml> checks and downloads from that feed, never installs
 const devFeed = !app.isPackaged && process.env.NOVA_UPDATE_CONFIG;
-const supported = !!devFeed || (app.isPackaged && !process.env.PORTABLE_EXECUTABLE_DIR);
+// "manual" builds can't replace themselves and point at the download page instead.
+const manual = !!process.env.PORTABLE_EXECUTABLE_DIR || (app.isPackaged && process.platform === 'darwin');
+// Mac builds are unsigned, and macOS can't self-update an unsigned app.
+const supported = !!devFeed || (app.isPackaged && !process.env.PORTABLE_EXECUTABLE_DIR && process.platform !== 'darwin');
 
-let state = { status: supported ? 'idle' : 'unsupported', portable: !!process.env.PORTABLE_EXECUTABLE_DIR, version: null, percent: 0 };
+let state = { status: supported ? 'idle' : 'unsupported', portable: manual, version: null, percent: 0 };
 let notify = () => {};
 
 function set(patch) {
