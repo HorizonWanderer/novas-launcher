@@ -1,0 +1,21 @@
+# One-off: attach the already-tested Apple-chip .dmg to a pre-release, so it needs no sign-in to download.
+# Pre-release on purpose: the launcher's updater must keep seeing the newest real release.
+name: Mac test release
+on:
+  push:
+    tags: ['mac-test-1']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: gh run download 50379932748 --name NovasLauncher-mac-arm64 --dir out
+      - run: >
+          gh release create mac-test-1 out/*.dmg --prerelease --verify-tag
+          --title "Mac test (Apple chips)"
+          --notes "Test build for Apple-chip Macs. Open the .dmg, drag the launcher into Applications and open it. When macOS blocks it, click Done, then go to System Settings > Privacy & Security and click Open Anyway."
