@@ -6,6 +6,7 @@
   "scripts": {
     "start": "electron .",
     "icon": "node build/make-icon.js",
+    "bake": "node build/bake-camp.mjs",
     "dist": "electron-builder --win portable nsis --publish never"
   },
   "author": "Nova",
@@ -17,7 +18,8 @@
   "dependencies": {
     "adm-zip": "^0.6.1",
     "electron-updater": "^6.8.11",
-    "msmc": "^5.0.5"
+    "msmc": "^5.0.5",
+    "three": "^0.187.0"
   },
   "productName": "Nova's Launcher",
   "build": {
@@ -38,7 +40,9 @@
     "files": [
       "src/**/*",
       "build/icon.png",
-      "package.json"
+      "package.json",
+      "!node_modules/three/{src,examples}/**",
+      "!node_modules/three/build/three.{cjs,tsl.js,webgpu.js,webgpu.nodes.js}"
     ],
     "win": {
       "icon": "build/icon.png",

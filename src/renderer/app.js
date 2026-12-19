@@ -293,6 +293,7 @@ async function doLogin() {
 async function renderAccount() {
   const acc = await call('account:get');
   account = acc; scheduleStatus();
+  window.campfire?.refresh();
   const el = $('#accountCard');
   if (!acc) {
     el.innerHTML = `
@@ -678,6 +679,9 @@ async function initSettings() {
 
   applyAccent(cfg.accent);
   $$('#swatches button').forEach(b => b.onclick = () => { applyAccent(b.dataset.accent); saveCfg({ accent: b.dataset.accent }); });
+  bind('graphics', 'graphics');
+  $('#graphics').addEventListener('change', e => window.forestFx.setGraphics(e.target.value));
+  window.forestFx.state.graphics = cfg.graphics;
   applyScene(cfg.scene);
   $$('#scenes button').forEach(b => b.onclick = () => { applyScene(b.dataset.scene); saveCfg({ scene: b.dataset.scene }); });
   window.forestFx.setEnabled(cfg.effects);

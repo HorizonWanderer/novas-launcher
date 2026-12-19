@@ -16,6 +16,7 @@ const DEFAULTS = {
   curseforgeKey: '',
   accent: 'forest',
   scene: 'forest',
+  graphics: 'auto', // auto | high | low | flat: how the campsite behind the UI is drawn
   effects: true, // moving snow, leaves, petals and fireflies
   music: true,
   musicVolume: 10, // percent; deliberately quiet

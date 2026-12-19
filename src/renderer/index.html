@@ -33,6 +33,7 @@
   </defs></svg>
   <canvas id="forest"></canvas>
   <canvas id="weather"></canvas>
+  <canvas id="campView" aria-hidden="true"></canvas>
   <audio id="bgm" preload="none"></audio>
 
   <!-- title bar -->
@@ -78,8 +79,12 @@
         <div class="home-grid">
           <div class="hero">
             <div class="hero-tag" id="packTag">Modpack</div>
-            <h1 class="hero-title"><span class="t1" id="heroTitle1">Cheese Man</span><span class="t2" id="heroTitle2">One Year</span></h1>
+            <h1 class="hero-title"><span class="t1" id="heroTitle1">Cheese Man</span> <span class="t2" id="heroTitle2">One Year</span></h1>
             <div class="chips" id="packChips"></div>
+            <div class="lobby flat" id="lobby">
+              <div class="seats" id="seats" role="list" aria-label="Players around the campfire"></div>
+              <div class="lobby-note" id="lobbyNote" role="status"></div>
+            </div>
             <div class="folders">
               <button class="chip-btn" data-open="mods" style="--c:var(--gold)"><svg class="i"><use href="#i-box"/></svg> Mods</button>
               <button class="chip-btn" data-open="screenshots" style="--c:var(--sky)"><svg class="i"><use href="#i-camera"/></svg> Screenshots</button>
@@ -272,6 +277,13 @@
               <button data-accent="lemon" title="Lemon" aria-label="Lemon"></button>
               <button data-accent="birch" title="Birch" aria-label="Birch"></button>
             </div>
+            <label class="lbl" for="graphics">Background</label>
+            <select id="graphics" class="input">
+              <option value="auto">3D campsite, adjusts to your PC</option>
+              <option value="high">3D campsite, best quality</option>
+              <option value="low">3D campsite, light on your PC</option>
+              <option value="flat">Painted, no 3D</option>
+            </select>
             <label class="toggle"><input type="checkbox" id="effects" /><span></span>Falling snow, leaves and fireflies</label>
           </div>
           <div class="card setting-card" style="--c:var(--violet)">
@@ -309,5 +321,7 @@
 
   <script src="forest.js"></script>
   <script src="app.js"></script>
+  <script src="lobby.js"></script>
+  <script type="module" src="camp/camp.mjs"></script>
 </body>
 </html>

@@ -21,6 +21,7 @@ const { PACK_REPO } = require('./core/source');
 const { tag, isNetwork } = require('./core/errors');
 const session = require('./core/session');
 const updater = require('./updater');
+const lobby = require('./core/lobby');
 
 let win;
 let game = null; // the running game: { pid, started }
@@ -122,6 +123,10 @@ handle('update:page', () => shell.openExternal('https://github.com/HorizonWander
 handle('account:get', () => auth.current());
 handle('account:login', () => auth.login());
 handle('account:logout', () => auth.logout());
+
+// ───────────── campfire lobby ─────────────
+
+handle('lobby:get', () => lobby.get(auth.current()));
 
 // ───────────── modpack ─────────────
 

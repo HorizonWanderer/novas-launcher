@@ -46,6 +46,7 @@
 
   let scene = SCENES.forest;
   let enabled = true, paused = false;
+  let covered = false; // the 3D campsite (camp/camp.mjs) is showing instead
 
   function rand(seed) { // deterministic, so the forest never changes between launches
     let s = seed;
@@ -241,18 +242,24 @@
     cancelAnimationFrame(raf);
     raf = 0;
     air.clearRect(0, 0, sky.width, sky.height);
-    if (!enabled || paused || reduced.matches || !bits.length) return;
+    if (!enabled || paused || covered || reduced.matches || !bits.length) return;
     last = performance.now() - 33;
     raf = requestAnimationFrame(frame);
   }
 
+  // What the app asked for. camp.mjs loads later, so it reads this and then follows the event.
+  const state = { scene: null, enabled, paused, graphics: 'auto' };
+  const tell = () => dispatchEvent(new CustomEvent('forest:change', { detail: { ...state } }));
   window.forestFx = {
-    setScene(name) { scene = SCENES[name] || SCENES.forest; seed(); draw(); animate(); },
-    setEnabled(on) { enabled = !!on; animate(); },
-    setPaused(on) { paused = !!on; animate(); }, // e.g. while Minecraft runs
+    state,
+    setScene(name) { state.scene = SCENES[name] ? name : 'forest'; scene = SCENES[state.scene]; seed(); if (!covered) draw(); animate(); tell(); },
+    setEnabled(on) { state.enabled = enabled = !!on; animate(); tell(); },
+    setPaused(on) { state.paused = paused = !!on; animate(); tell(); }, // e.g. while Minecraft runs
+    setGraphics(mode) { state.graphics = mode; tell(); },
+    yield(on) { covered = on; if (!on) draw(); animate(); },
   };
 
-  addEventListener('resize', () => { clearTimeout(draw._t); draw._t = setTimeout(() => { draw(); animate(); }, 120); });
+  addEventListener('resize', () => { clearTimeout(draw._t); draw._t = setTimeout(() => { if (!covered) draw(); animate(); }, 120); });
   reduced.addEventListener('change', animate);
   draw();
 })();

@@ -4,12 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Nova's Launcher: a Windows Electron Minecraft launcher built around one modpack ("Cheese Man One Year"), plus user-managed client-side mods, resource packs and shaders. Plain JS (CommonJS), no bundler, no framework, no TypeScript. Runtime deps are only `msmc` (Microsoft auth) and `adm-zip`.
+Nova's Launcher: a Windows Electron Minecraft launcher built around one modpack ("Cheese Man One Year"), plus user-managed client-side mods, resource packs and shaders. Plain JS (CommonJS), no bundler, no framework, no TypeScript. Runtime deps are `msmc` (Microsoft auth), `adm-zip`, `electron-updater` and `three` (loaded in the renderer straight from `node_modules/three/build/three.module.js`; `package.json` keeps the rest of the package out of the build).
 
 ## Commands
 
 - `npm start`: run the app in dev (`electron .`).
 - `npm run dist`: build `dist/NovasLauncher-Portable.exe` and `dist/NovasLauncher-Setup.exe` (electron-builder, portable + NSIS).
+- `npm run bake`: redo the 3D campsite's baked light (`src/renderer/camp/baked.mjs`) after changing `camp/world.mjs`.
 - `npm run icon`: regenerate `build/icon.png` from the pixel art in `build/make-icon.js`.
 - `node --check <file>`: the only "lint". There is no test suite.
 
@@ -90,9 +91,19 @@ The game is spawned detached with stdout/stderr going to `game-out.log` / `game-
 
 When the game exits, main updates `config.stats` (playtime, sessions, `firstPlayed` for the "Day X of 365" ring) and reports any crash report newer than the launch.
 
-**Renderer.** `index.html` plus one `app.js` (views toggled by `.view.active`), `forest.js` (canvas background and scenes, exposing `window.forestFx.setScene/setEnabled/setPaused`) and `styles.css`.
+**Campfire lobby.** `core/lobby.js` pings the first server in `instance/servers.dat` (status request only). "Online" means on that server; there is no presence backend. Everyone the server's player sample has named is kept in `roster.json` with their skin as a data URL (the CSP blocks renderer fetches), and at most 12 get a seat. `renderer/lobby.js` polls it, draws the name tags and passes the people to the 3D scene.
+
+**3D campsite (`renderer/camp/`, ES modules, three.js r187 without a bundler).** One full-window WebGL scene behind the whole UI; the campers stand in it.
+
+- `world.mjs`: the world as plain arrays. It must stay deterministic and free of DOM and three.js, because `build/bake-camp.mjs` ray traces light for exactly the same vertices into `baked.mjs`. After changing it, run `npm run bake` (about 40 s; `RAYS=64` for a quick draft), or the scene refuses to start.
+- `camp.mjs`: the engine (materials, lights, seating, camera framing, lake reflection, quality levels). It places the fire in the middle of `#lobby`, whatever the window size.
+- `people.mjs` (jointed skins), `textures.mjs` (all painted in code; don't add Mojang's), `scenes.mjs` (colours and light per look), `effects.mjs` (sky, water, fire, weather), `lens.mjs` (light shafts, depth of field, bloom, tone mapping).
+- `forest.js` still paints the flat forest. It shows while 3D loads and whenever 3D is off: `graphics: 'flat'`, no graphics card, a lost context, or `auto` finding even the lightest level too slow. `forestFx` holds the wanted state and fires `forest:change`; `camp.mjs` follows it and fires `camp:on` / `camp:off`.
+- It draws 60 fps on Home, 30 fps on other pages or unfocused, and nothing while hidden or while the game runs.
+
+**Renderer.** `index.html` plus one `app.js` (views toggled by `.view.active`), `forest.js` (the flat painted background, and `window.forestFx`, which app.js uses to control both backgrounds) and `styles.css`.
 
 - Theme colours are CSS variables. Accent presets are `body[data-accent=...]` overriding `--accent`, `--accent2` and `--accent3`. The palette is forest green with multicolour accents (lime, gold/"cheese", berry, sky, violet, mint, amber); keep new UI consistent with it.
-- A scene is an entry in `SCENES` (forest.js), a `body[data-scene=...]` panel tint and a preview tile in Settings.
+- A scene is an entry in `SCENES` in both forest.js and camp/scenes.mjs, a `body[data-scene=...]` panel tint and a preview tile in Settings.
 - Background music is `renderer/music/*.mp3` (listed in `TRACKS` in app.js, unpacked from the asar). It stays quiet while the game runs.
 - Anything that comes from the Modrinth API or from filenames must go through `esc()`, and image URLs through `safeUrl()`, before reaching `innerHTML`.
