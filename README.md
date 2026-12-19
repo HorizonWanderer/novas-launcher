@@ -34,3 +34,20 @@ and install it on restart. The portable `.exe` doesn't update itself.
 4. Attach these files from `dist/`: `NovasLauncher-Setup.exe`,
    `NovasLauncher-Setup.exe.blockmap`, `latest.yml` and `NovasLauncher-Portable.exe`.
 5. Publish it (not as a draft or pre-release).
+
+## Chat from the launcher
+
+The Chat page talks to the server through a small server-side mod in [`server-mod/`](server-mod/).
+It shares the Minecraft port, so there is nothing extra to open on the host, and players don't
+need it. People sign in with their Minecraft account, and the server's bans and whitelist apply.
+
+1. Build it: `node server-mod/build.mjs` (needs a Java 21 compiler, see the top of that file).
+2. Put `server-mod/build/novachat-1.1.1.jar` in the NeoForge 1.21.1 server's `mods` folder.
+3. Restart the server.
+
+The same mod adds a shutdown warning for the server console (or a full operator):
+
+- `closing 5`: warns everyone now, then at 3 minutes, 1 minute, 30 seconds and the last 10.
+- `closing 5 stop`: the same, and stops the server at the end.
+- `closing cancel`: calls it off.
+

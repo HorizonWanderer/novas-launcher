@@ -50,6 +50,7 @@ async function login() {
     const xbox = await auth.launch('electron', { width: 520, height: 680, resizable: false });
     const mc = await xbox.getMinecraft();
     const acc = profileFrom(mc, xbox);
+    forgetToken();
     save(acc);
     return current();
   } catch (e) {
@@ -58,11 +59,19 @@ async function login() {
 }
 
 function logout() {
+  forgetToken();
   fs.rmSync(accountFile(), { force: true });
 }
 
-/** Refresh tokens and return what the game needs. */
-async function launchToken() {
+// Minecraft tokens last a day; chat and skins reuse one for a while instead of signing in again.
+const REUSE = 45 * 60 * 1000;
+let recent = null;   // { value, at }
+let pending = null;  // the refresh in progress, shared by whoever asks meanwhile
+let session = 0;     // bumped on sign in and out, so a late refresh can't undo either
+function forgetToken() { session++; recent = null; pending = null; }
+
+async function refresh() {
+  const mine = session;
   const a = load();
   if (!a) throw tag(new Error('no account'), 'signedout', 'You are signed out. Sign in with Microsoft to play.');
   try {
@@ -70,12 +79,27 @@ async function launchToken() {
     const xbox = await auth.refresh(a.refresh);
     const mc = await xbox.getMinecraft();
     const acc = profileFrom(mc, xbox);
+    if (mine !== session) throw new Error('signed out meanwhile');
     save(acc);
-    return { name: acc.name, uuid: acc.uuid, accessToken: mc.mcToken, xuid: mc.xuid };
+    const value = { name: acc.name, uuid: acc.uuid, accessToken: mc.mcToken, xuid: mc.xuid };
+    recent = { value, at: Date.now() };
+    return value;
   } catch (e) {
     if (isNetwork(e)) throw tag(e, 'offline', "Can't reach Microsoft to check your login. Connect to the internet and try again.");
     throw tag(e, 'expired', 'Your Microsoft session expired. Sign in again to keep playing.');
   }
 }
 
-module.exports = { login, logout, current, launchToken };
+/** Refresh tokens and return what the game needs. */
+function launchToken() {
+  if (pending) return pending;
+  const p = refresh().finally(() => { if (pending === p) pending = null; });
+  return (pending = p);
+}
+
+/** A token for talking to Mojang and the server: the last one while it's fresh. */
+async function token() {
+  return recent && Date.now() - recent.at < REUSE ? recent.value : launchToken();
+}
+
+module.exports = { login, logout, current, launchToken, token, forgetToken };

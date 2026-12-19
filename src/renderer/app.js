@@ -146,6 +146,7 @@ function show(view) {
   if (view === 'mods') refreshMods();
   if (view === 'shots') refreshShots();
   if (view === 'console') scrollConsole(true);
+  dispatchEvent(new CustomEvent('view', { detail: view }));
 }
 $$('.nav').forEach(n => n.onclick = () => { show(n.dataset.view); eggTap(n.dataset.view); });
 
@@ -296,6 +297,7 @@ async function renderAccount() {
   window.campfire?.refresh();
   const el = $('#accountCard');
   if (!acc) {
+    window.skinPage?.accountChanged(null);
     el.innerHTML = `
       <div class="face blank"><svg class="i"><use href="#i-user"/></svg></div>
       <div class="acc-name">Signed out</div>
@@ -304,13 +306,15 @@ async function renderAccount() {
     $('#loginBtn').onclick = () => doLogin().catch(() => {});
     return;
   }
-  const skin = safeUrl(acc.skinUrl);
   el.innerHTML = `
-    <div class="face">${skin ? `<i class="base" style="background-image:url('${esc(skin)}')"></i><i class="hat" style="background-image:url('${esc(skin)}')"></i>` : ''}</div>
+    <button class="face" id="faceBtn" title="Change skin" aria-label="Change skin"></button>
     <div class="acc-name">${esc(acc.name)}</div>
     <div class="acc-badge">Microsoft account</div>
     <div class="grow"></div>
-    <button class="btn ghost" id="logoutBtn">Sign out</button>`;
+    <button class="btn ghost" id="skinBtn">Change skin</button>
+    <button class="link" id="logoutBtn">Sign out</button>`;
+  $('#faceBtn').onclick = $('#skinBtn').onclick = () => show('skin');
+  window.skinPage?.accountChanged(acc);
   $('#logoutBtn').onclick = async () => { await call('account:logout'); lastError = null; renderAccount(); };
 }
 

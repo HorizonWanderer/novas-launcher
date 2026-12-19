@@ -92,6 +92,6 @@
   api.on('game:state', s => setTimeout(refresh, s.running ? 30000 : 2000));
   setInterval(() => { if (!document.hidden && !running) refresh(); }, 30000);
 
-  window.campfire = { refresh };
+  window.campfire = { refresh, skinFor: uuid => players.find(p => p.uuid === uuid)?.skin || null };
   refresh();
 })();

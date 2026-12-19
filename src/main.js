@@ -22,6 +22,8 @@ const { tag, isNetwork } = require('./core/errors');
 const session = require('./core/session');
 const updater = require('./updater');
 const lobby = require('./core/lobby');
+const skins = require('./core/skins');
+const { createChat } = require('./core/chat');
 
 let win;
 let game = null; // the running game: { pid, started }
@@ -72,7 +74,8 @@ function createWindow() {
 }
 
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-app.whenReady().then(() => { createWindow(); updater.init(s => send('update:state', s)); });
+app.whenReady().then(() => { createWindow(); updater.init(s => send('update:state', s)); chat.start(); });
+app.on('before-quit', () => chat.stop());
 app.on('window-all-closed', () => app.quit());
 
 // ───────────── helpers ─────────────
@@ -121,8 +124,57 @@ handle('update:page', () => shell.openExternal('https://github.com/HorizonWander
 // ───────────── account ─────────────
 
 handle('account:get', () => auth.current());
-handle('account:login', () => auth.login());
-handle('account:logout', () => auth.logout());
+handle('account:login', async () => {
+  const account = await auth.login();
+  chat.restart();
+  return account;
+});
+handle('account:logout', () => { auth.logout(); chat.restart(); });
+
+// ───────────── skin ─────────────
+
+// Mojang turning the cached token down means it's stale: the next try signs in afresh.
+async function withSkin(fn) {
+  const account = auth.current();
+  if (!account) throw tag(new Error('no account'), 'signedout', 'Sign in with Microsoft to change your skin.');
+  try { return await fn(account); }
+  catch (e) { if (e.kind === 'expired') auth.forgetToken(); throw e; }
+}
+/** Put a new skin on, or take it off: the campfire changes clothes too. */
+async function changeSkin(fn) {
+  return withSkin(async account => {
+    const skin = await fn(account);
+    if (skin.url) lobby.setSkin(account.uuid, skin.url, skin.slim);
+    return { url: skin.url, slim: skin.slim };
+  });
+}
+
+handle('skin:current', () => (auth.current() ? withSkin(account => skins.current(account, auth.token)) : null));
+handle('skin:library', () => skins.library());
+handle('skin:pick', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Choose a skin', filters: [{ name: 'Minecraft skin', extensions: ['png'] }], properties: ['openFile'] });
+  return r.canceled ? null : skins.open(r.filePaths[0]);
+});
+handle('skin:open', file => skins.open(String(file)));
+handle('skin:wear', skin => changeSkin(account => skins.wear(account, auth.token, skin || {})));
+handle('skin:reset', () => changeSkin(account => skins.reset(account, auth.token)));
+handle('skin:forget', id => skins.forget(String(id)));
+
+// ───────────── server chat ─────────────
+
+const chat = createChat({
+  target: async () => {
+    const address = lobby.serverAddress();
+    return address ? lobby.resolve(address) : null;
+  },
+  account: () => auth.current(),
+  token: () => auth.token(),
+});
+chat.events.on('change', change => send('chat', change));
+
+handle('chat:get', () => chat.snapshot());
+handle('chat:say', text => chat.say(text));
+handle('chat:retry', () => chat.restart());
 
 // ───────────── campfire lobby ─────────────
 
@@ -296,6 +348,8 @@ handle('game:play', () => guarded(async () => {
   config.set({ stats, session: { pid: child.pid, started } });
   watch(child.pid, started, { child });
   send('game:state', { running: true });
+  // a first run has no server list until the pack or the game writes one
+  if (chat.snapshot().status === 'noserver') chat.restart();
 
   setTimeout(() => {
     if (!game) return;

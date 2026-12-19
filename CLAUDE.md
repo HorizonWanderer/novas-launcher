@@ -33,7 +33,7 @@ The core modules (everything except `auth.js`) run under plain Node. To test the
 **Process split.** All filesystem, network and process work happens in the main process (`src/main.js` + `src/core/*`). The renderer (`src/renderer/`) is sandboxed (`contextIsolation: true`, strict CSP) and reaches main only through `window.nova` from `src/preload.js`:
 
 - `nova.call(channel, ...args)`: every main-side handler is registered with `handle()`, which wraps results as `{ok, data | error}`. The preload unwraps these and throws on error.
-- `nova.on`: push events. Only `progress`, `log` and `game:state` are allowed.
+- `nova.on`: push events. Only the channels listed in `preload.js` (such as `progress`, `log`, `game:state`, `chat`) are allowed.
 
 To add a feature, register a new `handle('x:y', ...)` in main.js and call it from `app.js`. Long operations go through `guarded()`, which serializes them using a single `busy` flag.
 
@@ -92,6 +92,10 @@ The game is spawned detached with stdout/stderr going to `game-out.log` / `game-
 When the game exits, main updates `config.stats` (playtime, sessions, `firstPlayed` for the "Day X of 365" ring) and reports any crash report newer than the launch.
 
 **Campfire lobby.** `core/lobby.js` pings the first server in `instance/servers.dat` (status request only). "Online" means on that server; there is no presence backend. Everyone the server's player sample has named is kept in `roster.json` with their skin as a data URL (the CSP blocks renderer fetches), and at most 12 get a seat. `renderer/lobby.js` polls it, draws the name tags and passes the people to the 3D scene.
+
+**Server chat.** `server-mod/` is a server-only NeoForge 1.21.1 mod (built by `node server-mod/build.mjs` against the launcher's installed libraries; Java isn't part of the npm build). It takes over connections on the Minecraft port that start with `NOVACHAT1`, so hosts need no extra port. `core/chat.js` is the launcher end; it and `ChatSession.java` share one wire format, so change them together. Sign-in is Mojang's join / hasJoined proof with a `nova-chat` prefixed hash, then AES-GCM frames; the access token only ever goes to Mojang. Server text is untrusted: `renderer/chat.js` only sets it with `textContent`.
+
+**Skins.** `core/skins.js` changes the skin through Mojang's profile API (using `auth.token()`, a cached token) and first saves the current one to `skins/` in the data root, so nothing is lost. Mojang's texture links are `http://`, and the renderer's CSP can't load them, so skins travel to the renderer as data URLs. The Skin page's 3D figure is `camp/skinview.mjs`.
 
 **3D campsite (`renderer/camp/`, ES modules, three.js r187 without a bundler).** One full-window WebGL scene behind the whole UI; the campers stand in it.
 

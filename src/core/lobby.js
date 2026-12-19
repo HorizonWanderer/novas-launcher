@@ -166,6 +166,11 @@ async function look(me) {
     try { Object.assign(p, await fetchSkin(uuid), { skinAt: now }); }
     catch { /* offline or rate limited: keep the old skin and try again next time */ }
   }));
+  // a skin changed in the launcher counts at once; Mojang's public copy lags behind
+  if (worn && roster[worn.uuid] && Date.now() - worn.skinAt < SKIN_TTL) {
+    const { uuid, ...look } = worn;
+    Object.assign(roster[uuid], look);
+  }
   fs.writeFileSync(rosterFile(), JSON.stringify(roster));
 
   return {
@@ -184,8 +189,12 @@ async function look(me) {
   };
 }
 
+let worn = null;
+/** Remember the skin just put on, so the camper by the fire changes clothes straight away. */
+function setSkin(uuid, skin, slim) { worn = { uuid: plainId(uuid), skin, slim: !!slim, skinAt: Date.now() }; }
+
 let pending = null;
 /** One look at a time; callers that arrive meanwhile share it. */
 const get = me => (pending ||= look(me).finally(() => { pending = null; }));
 
-module.exports = { get, ping, serverAddress };
+module.exports = { get, ping, resolve, serverAddress, setSkin };
