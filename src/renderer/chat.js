@@ -49,7 +49,7 @@
   const nearBottom = () => logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 80;
   const toBottom = () => { logEl.scrollTop = logEl.scrollHeight; };
   const open = () => $('#view-chat').classList.contains('active');
-  const unread = on => { $('#chatDot').hidden = !on; };
+  const unread = on => badge('#chatDot', on);
 
   // why there's nothing to show, in plain words
   const WHY = {
@@ -137,6 +137,9 @@
     renderLog(); // heads may have arrived since these lines did
     if (!input.disabled) input.focus();
   });
+
+  // the Bounties page draws players the same way
+  window.chatParts = { node, head };
 
   api.on('chat', onChange);
   call('chat:get').then(s => {

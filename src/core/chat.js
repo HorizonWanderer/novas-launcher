@@ -54,18 +54,81 @@ async function mojangJoin(accessToken, uuid, serverId) {
   if (!r.ok) throw new Error(r.status === 429 ? 'Mojang is busy. Trying again shortly.' : `Mojang rejected the sign-in (HTTP ${r.status}).`);
 }
 
+const words = (o, keys, most = 120) => Object.fromEntries(keys.map(k => [k, String(o?.[k] ?? '').slice(0, most)]));
+const list = (a, most) => (Array.isArray(a) ? a.slice(0, most) : []);
+const numbers = (o, keys) => Object.fromEntries(keys.map(k => [k, Number(o?.[k]) || 0]));
+
+/** The server's bounty board in a known shape, or null if it sent none (an older server mod). */
+function tidyBoard(board) {
+  if (!Array.isArray(board?.open) || !Array.isArray(board.claimed)) return null;
+  const entry = b => ({
+    id: Number(b?.id) || 0,
+    kind: ['KILL', 'FETCH', 'LOOT', 'TASK'].includes(b?.kind) ? b.kind : 'KILL',
+    ...words(b, ['title', 'poster', 'posterUuid', 'target', 'targetUuid', 'claimer', 'claimerUuid', 'reward', 'item',
+      'wanted', 'wantedItem', 'waiting'], 240),
+    anonymous: b?.anonymous === true,
+    mine: b?.mine === true,
+    won: b?.won === true,
+    seen: String(b?.seen ?? '').slice(0, 400),
+    paid: ['yes', 'waiting'].includes(b?.paid) ? b.paid : '',
+    paidAt: Number(b?.paidAt) || 0,
+    hunters: list(b?.hunters, 50).map(h => ({ ...words(h, ['tag', 'note', 'picture'], 240), me: h?.me === true, turnedDown: h?.turnedDown === true })),
+    postedAt: Number(b?.postedAt) || 0,
+    claimedAt: Number(b?.claimedAt) || 0,
+  });
+  return { open: board.open.slice(0, 500).map(entry), claimed: board.claimed.slice(0, 50).map(entry) };
+}
+
+/** What the server answers about posting a bounty, in a known shape. */
+const tidyAnswer = {
+  bountyForm: a => ({
+    inGame: a.inGame === true,
+    rewards: list(a.rewards, 50).map(r => ({ ...numbers(r, ['key', 'count']), ...words(r, ['item', 'name'], 240) })),
+    players: list(a.players, 300).map(p => words(p, ['name', 'uuid'])),
+  }),
+  bountyItems: a => list(a.items, 20).map(i => words(i, ['id', 'name'], 240)),
+  bountyPost: () => true,
+  bountyClaim: () => true,
+  bountyJudge: () => true,
+  bountyPicture: a => (/^[A-Za-z0-9+/=]{1,700000}$/.test(a.picture) ? 'data:image/jpeg;base64,' + a.picture : ''),
+};
+
+/** A tombstone, as everyone sees it. */
+const tidyGrave = g => ({
+  ...numbers(g, ['id', 'at', 'tier', 'settledAt', 'up', 'down', 'vote']),
+  ...words(g, ['name', 'uuid', 'cause', 'place', 'epitaph', 'fate'], 240),
+  mine: g?.mine === true,
+  comments: (Array.isArray(g?.comments) ? g.comments : []).slice(0, 100).map(c => ({
+    ...numbers(c, ['id', 'at']), ...words(c, ['name', 'uuid', 'text'], 240), removable: c?.removable === true,
+  })),
+});
+
+/** Where your own things are. The server tells nobody else. The map only comes the first time, so it's kept. */
+const tidyRun = (r, before) => ({
+  ...numbers(r, ['id', 'x', 'y', 'z', 'left']),
+  dimension: String(r?.dimension ?? '').slice(0, 120),
+  corpse: r?.corpse === true,
+  ticking: r?.ticking === true,
+  heardAt: Date.now(), // `left` was right at this moment
+  map: typeof r?.map === 'string' && r.mapSize > 0 && r.mapSize <= 256
+    ? { data: r.map.slice(0, 200000), dimension: String(r.dimension), ...numbers(r, ['mapX', 'mapZ', 'mapSize']) }
+    : before?.map || null,
+});
+
 /**
  * options:
  *   target()  -> Promise<{host, port} | null>: the server to talk to
  *   account() -> {name, uuid} | null
  *   token()   -> Promise<{accessToken}>
  *   join(accessToken, uuid, serverId): tells Mojang (replaced in tests)
- * Emits 'change' with { type: 'status' | 'message' | 'history' | 'players', ... }.
+ * Emits 'change' with { type: 'status' | 'message' | 'history' | 'players' | 'bounties' | 'graves', ... }.
  */
 function createChat({ target, account, token, join = mojangJoin, retry = [5000, 10000, 20000, 40000, 60000], ping = PING_EVERY, silence = SILENCE_LIMIT }) {
   const events = new EventEmitter();
-  let socket = null, send = null, timer = null, attempts = 0, generation = 0, running = false;
-  const state = { status: 'off', detail: '', messages: [], game: [], launcher: [] };
+  let socket = null, send = null, timer = null, asked = 0;
+  const answers = new Map(); // what we're waiting for, by number
+  let attempts = 0, generation = 0, running = false;
+  const state = { status: 'off', detail: '', messages: [], game: [], launcher: [], bounties: null, graves: null, runs: [] };
 
   function setStatus(status, detail = '') {
     if (state.status === status && state.detail === detail) return;
@@ -75,6 +138,17 @@ function createChat({ target, account, token, join = mojangJoin, retry = [5000, 
   function setPlayers(game = [], launcher = []) {
     state.game = game; state.launcher = launcher;
     events.emit('change', { type: 'players', game, launcher });
+  }
+
+  function setBoard(board) {
+    state.bounties = tidyBoard(board);
+    events.emit('change', { type: 'bounties', bounties: state.bounties });
+  }
+
+  /** graves is null for a server mod that doesn't keep any. */
+  function setGraves(graves, runs) {
+    state.graves = graves; state.runs = runs;
+    events.emit('change', { type: 'graves', graves, runs });
   }
 
   function drop() {
@@ -140,6 +214,9 @@ function createChat({ target, account, token, join = mojangJoin, retry = [5000, 
         state.messages = (msg.history || []).slice(-KEEP);
         events.emit('change', { type: 'history', messages: state.messages });
         setPlayers(msg.game, msg.launcher);
+        setBoard(msg.bounties);
+        setGraves(Array.isArray(msg.graves) ? msg.graves.slice(0, 100).map(tidyGrave) : null,
+          Array.isArray(msg.runs) ? msg.runs.slice(0, 100).map(r => tidyRun(r)) : []);
         setStatus('online');
         send = obj => { s.write(frame(seal(keys.up, sent++, Buffer.from(JSON.stringify(obj))))); };
         pinger = setInterval(() => {
@@ -151,8 +228,22 @@ function createChat({ target, account, token, join = mojangJoin, retry = [5000, 
         state.messages.push(m);
         if (state.messages.length > KEEP) state.messages.shift();
         events.emit('change', { type: 'message', message: m });
+      } else if (msg.t === 'bounties') {
+        setBoard(msg.board);
+      } else if (msg.t === 'grave') {
+        const grave = tidyGrave(msg.grave), others = (state.graves || []).filter(g => g.id !== grave.id);
+        setGraves([grave, ...others].sort((a, b) => b.id - a.id), state.runs);
+      } else if (msg.t === 'graveGone') {
+        setGraves((state.graves || []).filter(g => g.id !== msg.id), state.runs.filter(r => r.id !== msg.id));
+      } else if (msg.t === 'run') {
+        const run = tidyRun(msg.run, state.runs.find(r => r.id === msg.run?.id));
+        setGraves(state.graves, [run, ...state.runs.filter(r => r.id !== run.id)].sort((a, b) => b.id - a.id));
+      } else if (msg.t === 'runOver') {
+        setGraves(state.graves, state.runs.filter(r => r.id !== msg.id));
       } else if (msg.t === 'players') {
         setPlayers(msg.game, msg.launcher);
+      } else if (msg.t === 'answer') {
+        answers.get(msg.rid)?.(msg);
       } else if (msg.t === 'error') {
         events.emit('change', { type: 'notice', text: String(msg.message) });
       } else if (msg.t === 'bye') {
@@ -205,13 +296,41 @@ function createChat({ target, account, token, join = mojangJoin, retry = [5000, 
     start() { if (running) return; running = true; attempts = 0; connect(); },
     stop() { running = false; drop(); setStatus('off'); },
     /** Start over, e.g. after signing in or out. */
-    restart() { drop(); state.messages = []; events.emit('change', { type: 'history', messages: [] }); state.status = 'off'; running = true; attempts = 0; connect(); },
+    restart() { drop(); setBoard(null); setGraves(null, []); state.messages = []; events.emit('change', { type: 'history', messages: [] }); state.status = 'off'; running = true; attempts = 0; connect(); },
     say(text) {
       const clean = String(text ?? '').replace(/[\u0000-\u001f\u007f§]/g, ' ').trim().slice(0, 256);
       if (!clean) return;
       if (clean.startsWith('/')) throw new Error('Commands only work in the game.');
       if (!send) throw new Error("You're not connected to the server chat.");
       send({ t: 'say', text: clean });
+    },
+    /**
+     * Posting a bounty: 'bountyForm' answers {inGame, rewards, players}, 'bountyItems' {q} finds items, and
+     * 'bountyPost' {kind, target, what, item, count, reward, amount, anonymous} puts it up or throws why not.
+     * And proof: 'bountyClaim' {id, note, picture} says it's done, 'bountyJudge' {id, tag, yes} pays them or
+     * doesn't, and 'bountyPicture' {id, tag} answers the picture as a data URL.
+     */
+    bounty(what, more = {}) {
+      if (!Object.hasOwn(tidyAnswer, what)) throw new Error('Unknown request');
+      if (!send) throw new Error("You're not connected to the server.");
+      const rid = ++asked;
+      return new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => { answers.delete(rid); reject(new Error(send ? "The server didn't answer. It may need the newer Nova Chat mod." : 'The connection to the server dropped.')); }, 8000);
+        answers.set(rid, msg => {
+          clearTimeout(timeout); answers.delete(rid);
+          if (msg.error) reject(new Error(String(msg.error).slice(0, 240))); else resolve(tidyAnswer[what](msg));
+        });
+        send({
+          t: what, rid, ...words(more, ['q', 'kind', 'target', 'what', 'item', 'note', 'tag'], 240), ...numbers(more, ['id', 'count', 'reward', 'amount']),
+          anonymous: more.anonymous === true, yes: more.yes === true, picture: String(more.picture ?? ''),
+        });
+      });
+    },
+    /** Something for the graveyard: 'vote' {vote}, 'comment' {text}, 'uncomment' {comment} or 'epitaph' {text}. */
+    grave(what, id, { vote, text, comment } = {}) {
+      if (!['vote', 'comment', 'uncomment', 'epitaph'].includes(what)) throw new Error('Unknown request');
+      if (!send) throw new Error("You're not connected to the server.");
+      send({ t: what, id: Number(id), vote: Math.sign(vote) || 0, text: String(text ?? '').slice(0, 256), comment: Number(comment) || 0 });
     },
   };
 }

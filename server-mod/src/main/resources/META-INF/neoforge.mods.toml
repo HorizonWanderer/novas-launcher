@@ -4,9 +4,9 @@ license = "All rights reserved"
 
 [[mods]]
 modId = "novachat"
-version = "1.1.1"
+version = "1.5.0"
 displayName = "Nova Chat"
-description = '''Server side only. Lets people read and write the server chat from Nova's Launcher.'''
+description = '''Server side only. Lets people read and write the server chat from Nova's Launcher, runs the /bounty board, and keeps a tombstone for every death.'''
 
 [[dependencies.novachat]]
 modId = "neoforge"

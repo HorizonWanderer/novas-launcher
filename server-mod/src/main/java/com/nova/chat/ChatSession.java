@@ -10,6 +10,7 @@ import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;
 import io.netty.channel.WriteBufferWaterMark;
+import io.netty.handler.codec.LengthFieldBasedFrameDecoder;
 import java.math.BigInteger;
 import java.net.SocketAddress;
 import java.nio.ByteBuffer;
@@ -17,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
@@ -27,6 +29,10 @@ import javax.crypto.spec.SecretKeySpec;
  * The launcher's end is src/core/chat.js; change them together.
  */
 final class ChatSession extends SimpleChannelInboundHandler<ByteBuf> {
+    private static final Set<String> GRAVEYARD = Set.of("vote", "comment", "uncomment", "epitaph");
+    private static final Set<String> BOUNTIES = Set.of("bountyForm", "bountyItems", "bountyPost",
+            "bountyClaim", "bountyJudge", "bountyPicture");
+
     private final ChatGateway gateway;
     private final String address;
     private final byte[] challenge = new byte[16];
@@ -41,6 +47,10 @@ final class ChatSession extends SimpleChannelInboundHandler<ByteBuf> {
         this.gateway = gateway;
         this.address = address;
         new SecureRandom().nextBytes(challenge);
+    }
+
+    static LengthFieldBasedFrameDecoder frames(int most) {
+        return new LengthFieldBasedFrameDecoder(most, 0, 4, 0, 4);
     }
 
     boolean isOpen() {
@@ -85,6 +95,10 @@ final class ChatSession extends SimpleChannelInboundHandler<ByteBuf> {
         } else if (type.equals("say") && profile != null) {
             String text = msg.get("text").getAsString();
             gateway.server.execute(() -> gateway.say(this, text));
+        } else if (GRAVEYARD.contains(type) && profile != null) {
+            gateway.server.execute(() -> gateway.graveyard(this, msg));
+        } else if (BOUNTIES.contains(type) && profile != null) {
+            gateway.server.execute(() -> gateway.bountyDesk(this, msg));
         }
     }
 
@@ -141,6 +155,8 @@ final class ChatSession extends SimpleChannelInboundHandler<ByteBuf> {
                     return;
                 }
                 profile = who;
+                // now that we know who it is, there is room for a picture
+                ctx.pipeline().replace("novachat_frames", "novachat_frames", frames(BountyPictures.MOST_BYTES * 4 / 3 + 8192));
                 endPending();
                 gateway.server.execute(() -> gateway.join(this));
             });

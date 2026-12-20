@@ -10,7 +10,6 @@ import io.netty.channel.ChannelFuture;
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
-import io.netty.handler.codec.LengthFieldBasedFrameDecoder;
 import io.netty.handler.timeout.ReadTimeoutHandler;
 import java.lang.reflect.Field;
 import java.net.InetSocketAddress;
@@ -32,6 +31,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -68,9 +68,14 @@ final class ChatGateway {
     private final Map<String, Integer> pendingByAddress = new ConcurrentHashMap<>();
     private final List<Channel> listeners = new ArrayList<>();
     private volatile boolean closed;
+    private final Graveyard graveyard;
+    private final BountyDesk desk;
+    private final Map<UUID, Bucket> lookups = new HashMap<>();
 
-    ChatGateway(MinecraftServer server) throws Exception {
+    ChatGateway(MinecraftServer server, Graveyard graveyard, BountyBoard bounties) throws Exception {
         this.server = server;
+        this.graveyard = graveyard;
+        desk = new BountyDesk(server, bounties);
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);
         keys = generator.generateKeyPair();
@@ -158,7 +163,7 @@ final class ChatGateway {
                 if (handler != null && handler != this) ctx.pipeline().remove(handler);
             }
             ctx.pipeline().addLast("novachat_timeout", new ReadTimeoutHandler(90));
-            ctx.pipeline().addLast("novachat_frames", new LengthFieldBasedFrameDecoder(8192, 0, 4, 0, 4));
+            ctx.pipeline().addLast("novachat_frames", ChatSession.frames(8192));
             ctx.pipeline().addLast("novachat_session", new ChatSession(ChatGateway.this, address));
             ctx.pipeline().remove(this);
             if (rest.isReadable()) ctx.fireChannelRead(rest);
@@ -223,6 +228,8 @@ final class ChatGateway {
         JsonArray lines = new JsonArray();
         history.forEach(lines::add);
         welcome.add("history", lines);
+        welcome.add("bounties", BountyBoard.snapshot(BountyData.of(server).ledger, session.profile.getId()));
+        graveyard.welcome(welcome, session.profile);
         session.send(welcome);
         playersChanged(null);
     }
@@ -231,25 +238,84 @@ final class ChatGateway {
         if (sessions.remove(session)) playersChanged(null);
     }
 
-    void say(ChatSession session, String raw) {
-        if (closed || !sessions.contains(session)) return;
+    /** Still signed in and still welcome? Somebody who has been banned since is shown out. */
+    private boolean allowed(ChatSession session) {
+        if (closed || !sessions.contains(session)) return false;
         String refused = refusal(session.profile, session.remote());
-        if (refused != null) {
-            sessions.remove(session);
-            session.bye(refused, true);
-            playersChanged(null);
+        if (refused == null) return true;
+        sessions.remove(session);
+        session.bye(refused, true);
+        playersChanged(null);
+        return false;
+    }
+
+    private boolean tooFast(ChatSession session, String what) {
+        if (buckets.computeIfAbsent(session.profile.getId(), id -> new Bucket(5, 1.5)).take()) return false;
+        error(session, "Slow down a little. " + what);
+        return true;
+    }
+
+    private static void error(ChatSession session, String why) {
+        JsonObject msg = new JsonObject();
+        msg.addProperty("t", "error");
+        msg.addProperty("message", why);
+        session.send(msg);
+    }
+
+    /** A vote, a comment or an epitaph for the graveyard. */
+    void graveyard(ChatSession session, JsonObject msg) {
+        if (!allowed(session) || tooFast(session, "That didn't go through.")) return;
+        String refused;
+        try {
+            refused = graveyard.asked(session.profile, msg);
+        } catch (RuntimeException e) { // nothing our launcher would send
+            NovaChatMod.LOG.debug("Bad graveyard request", e);
             return;
         }
+        if (refused != null) error(session, refused);
+    }
+
+    /** Anything about bounties. Always answers, with the number the launcher gave it. */
+    void bountyDesk(ChatSession session, JsonObject msg) {
+        if (!allowed(session)) return;
+        boolean post = !Set.of("bountyForm", "bountyItems", "bountyPicture").contains(msg.get("t").getAsString());
+        Bucket bucket = post ? buckets.computeIfAbsent(session.profile.getId(), id -> new Bucket(5, 1.5))
+                : lookups.computeIfAbsent(session.profile.getId(), id -> new Bucket(20, 0.25)); // searching as they type
+        JsonObject answer;
+        try {
+            if (bucket.take()) {
+                answer = desk.asked(session.profile, msg);
+            } else {
+                answer = new JsonObject();
+                answer.addProperty("error", "Slow down a little.");
+            }
+            answer.addProperty("rid", msg.get("rid").getAsInt());
+        } catch (RuntimeException e) { // nothing our launcher would send
+            NovaChatMod.LOG.debug("Bad bounty request", e);
+            return;
+        }
+        answer.addProperty("t", "answer");
+        session.send(answer);
+    }
+
+    /** Tell every open launcher something, put together for whoever is reading it. */
+    void each(Function<GameProfile, JsonObject> msg) {
+        for (ChatSession session : sessions) session.send(msg.apply(session.profile));
+    }
+
+    /** Tell one person, wherever they have the launcher open, and nobody else. */
+    void only(UUID who, JsonObject msg) {
+        for (ChatSession session : sessions) {
+            if (session.profile.getId().equals(who)) session.send(msg);
+        }
+    }
+
+    void say(ChatSession session, String raw) {
+        if (!allowed(session)) return;
         String text = raw.replaceAll("[\\p{Cntrl}§]", " ").strip();
         if (text.isEmpty() || text.startsWith("/")) return;
         if (text.length() > 256) text = text.substring(0, 256);
-        if (!buckets.computeIfAbsent(session.profile.getId(), id -> new Bucket()).take()) {
-            JsonObject slow = new JsonObject();
-            slow.addProperty("t", "error");
-            slow.addProperty("message", "Slow down a little. That message wasn't sent.");
-            session.send(slow);
-            return;
-        }
+        if (tooFast(session, "That message wasn't sent.")) return;
         Component shown = Component.literal("[Launcher] ").withStyle(ChatFormatting.GRAY)
                 .append(Component.literal("<" + session.profile.getName() + "> " + text).withStyle(ChatFormatting.WHITE));
         server.getPlayerList().broadcastSystemMessage(shown, false);
@@ -274,6 +340,16 @@ final class ChatGateway {
         history.addLast(msg);
         while (history.size() > HISTORY) history.removeFirst();
         for (ChatSession session : sessions) session.send(msg);
+    }
+
+    /** The bounty board changed. Everybody gets their own view of it, because only you are told which anonymous ones are yours. */
+    void bounties() {
+        each(viewer -> {
+            JsonObject msg = new JsonObject();
+            msg.addProperty("t", "bounties");
+            msg.add("board", BountyBoard.snapshot(BountyData.of(server).ledger, viewer.getId()));
+            return msg;
+        });
     }
 
     /** Who is in the game and who only has the launcher open. {@code leaving} is on their way out. */
@@ -306,12 +382,19 @@ final class ChatGateway {
 
     /** Five messages at once, then one every second and a half. */
     private static final class Bucket {
-        private double tokens = 5;
+        private final double most, seconds;
+        private double tokens;
         private long last = System.nanoTime();
+
+        /** {@code most} at once, and then one every so many {@code seconds}. */
+        Bucket(double most, double seconds) {
+            this.most = tokens = most;
+            this.seconds = seconds;
+        }
 
         boolean take() {
             long now = System.nanoTime();
-            tokens = Math.min(5, tokens + (now - last) / 1.5e9);
+            tokens = Math.min(most, tokens + (now - last) / (seconds * 1e9));
             last = now;
             if (tokens < 1) return false;
             tokens -= 1;

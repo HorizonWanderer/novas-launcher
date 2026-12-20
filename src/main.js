@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, nativeImage } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -24,6 +24,7 @@ const updater = require('./updater');
 const lobby = require('./core/lobby');
 const skins = require('./core/skins');
 const { createChat } = require('./core/chat');
+const icons = require('./core/icons');
 
 let win;
 let game = null; // the running game: { pid, started }
@@ -175,6 +176,28 @@ chat.events.on('change', change => send('chat', change));
 handle('chat:get', () => chat.snapshot());
 handle('chat:say', text => chat.say(text));
 handle('chat:retry', () => chat.restart());
+handle('chat:grave', (what, id, more) => chat.grave(what, id, more || {}));
+handle('chat:bounty', (what, more) => chat.bounty(what, more || {}));
+/** Says a task is done, with one of our screenshots made small enough to send. Re-saving it also leaves out whatever the file had in it besides the picture. */
+handle('bounty:proof', async ({ id, note, shot }) => {
+  let picture = '';
+  if (shot) {
+    const full = nativeImage.createFromPath(paths.instance('screenshots', path.basename(String(shot))));
+    if (full.isEmpty()) throw new Error("That screenshot can't be read.");
+    const { width, height } = full.getSize();
+    for (const [side, quality] of [[1280, 80], [1280, 60], [960, 60], [960, 40], [640, 40]]) {
+      const small = Math.max(width, height) <= side ? full : full.resize(width >= height ? { width: side } : { height: side });
+      const jpeg = small.toJPEG(quality);
+      if (jpeg.length <= 200000) { picture = jpeg.toString('base64'); break; } // BountyPictures.MOST_BYTES
+    }
+    if (!picture) throw new Error("That screenshot won't fit. Try another one.");
+  }
+  return chat.bounty('bountyClaim', { id, note, picture });
+});
+handle('items:icons', ids => {
+  const version = modpack.getState()?.mc;
+  return version ? icons.get(Array.isArray(ids) ? ids : [], paths.shared('versions', version, `${version}.jar`)) : {};
+});
 
 // ───────────── campfire lobby ─────────────
 

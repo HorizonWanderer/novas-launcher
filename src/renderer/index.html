@@ -62,18 +62,14 @@
       <i class="nav-ind" id="navInd"></i>
       <button class="nav active" data-view="home" style="--c:var(--lime)">
         <svg viewBox="0 0 24 24"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z"/></svg><span>Home</span></button>
-      <button class="nav" data-view="chat" style="--c:var(--violet)">
-        <svg viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm3 5.5v2h2v-2zm4 0v2h2v-2zm4 0v2h2v-2z"/></svg><span>Chat</span><i class="nav-dot" id="chatDot" aria-label="New messages" hidden></i></button>
-      <button class="nav" data-view="skin" style="--c:var(--amber)">
-        <svg viewBox="0 0 24 24"><path d="M8 2h8v7H8zM5 10h14v8h-3v-5h-.01V22h-3v-6h-2v6H8v-9h.01v5H5z"/></svg><span>Skin</span></button>
+      <button class="nav" data-group="server" style="--c:var(--violet)">
+        <svg viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm3 5.5v2h2v-2zm4 0v2h2v-2zm4 0v2h2v-2z"/></svg><span>Server</span><i class="nav-dot" aria-label="Something is waiting there" hidden></i></button>
       <button class="nav" data-view="mods" style="--c:var(--gold)">
         <svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7zm0 2.3L5.2 8 12 11.7 18.8 8zM5 9.7v6.1l6 3.4v-6.2zm14 0l-6 3.3v6.2l6-3.4z"/></svg><span>Mods</span></button>
-      <button class="nav" data-view="shots" style="--c:var(--sky)">
-        <svg viewBox="0 0 24 24"><path d="M4 5h4l2-2h4l2 2h4v15H4zm8 3.5A4.5 4.5 0 1 0 12 17.5 4.5 4.5 0 0 0 12 8.5zm0 2a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z"/></svg><span>Gallery</span></button>
-      <button class="nav" data-view="console" style="--c:var(--mint)">
-        <svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zm2 2v12h14V6zm1.5 2.5L10 12l-3.5 3.5L5 14l2-2-2-2zM11 15h6v2h-6z"/></svg><span>Console</span></button>
+      <button class="nav" data-group="you" style="--c:var(--amber)">
+        <svg viewBox="0 0 24 24"><path d="M8 2h8v7H8zM5 10h14v8h-3v-5h-.01V22h-3v-6h-2v6H8v-9h.01v5H5z"/></svg><span>You</span></button>
       <div class="grow"></div>
-      <button class="nav" data-view="settings" style="--c:var(--berry)">
+      <button class="nav" data-group="settings" style="--c:var(--berry)">
         <svg viewBox="0 0 24 24"><path d="M10.3 2h3.4l.5 2.6 1.9.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.9 2.6.5v3.4l-2.6.5-.8 1.9 1.5 2.2-2.4 2.4-2.2-1.5-1.9.8-.5 2.6h-3.4l-.5-2.6-1.9-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.9L2 13.7v-3.4l2.6-.5.8-1.9-1.5-2.2 2.4-2.4 2.2 1.5 1.9-.8zM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></svg><span>Settings</span></button>
     </nav>
 
@@ -89,14 +85,17 @@
               <div class="seats" id="seats" role="list" aria-label="Players around the campfire"></div>
               <div class="lobby-note" id="lobbyNote" role="status"></div>
             </div>
-            <div class="folders">
+            <details class="folders" id="folders">
+              <summary class="chip-btn" style="--c:var(--gold)"><svg class="i" viewBox="0 0 24 24"><path d="M3 5h7l2 2h9v12H3z"/></svg> Open a folder</summary>
+              <div class="folder-list">
               <button class="chip-btn" data-open="mods" style="--c:var(--gold)"><svg class="i"><use href="#i-box"/></svg> Mods</button>
               <button class="chip-btn" data-open="screenshots" style="--c:var(--sky)"><svg class="i"><use href="#i-camera"/></svg> Screenshots</button>
               <button class="chip-btn" data-open="resourcepacks" style="--c:var(--violet)"><svg class="i"><use href="#i-palette"/></svg> Resource packs</button>
               <button class="chip-btn" data-open="shaderpacks" style="--c:var(--berry)"><svg class="i"><use href="#i-spark"/></svg> Shaders</button>
               <button class="chip-btn" data-open="config" style="--c:var(--mint)"><svg class="i"><use href="#i-gear"/></svg> Config</button>
               <button class="chip-btn" data-open="crash" style="--c:var(--amber)"><svg class="i"><use href="#i-bug"/></svg> Crash reports</button>
-            </div>
+              </div>
+            </details>
           </div>
 
           <div class="account card" id="accountCard"></div>
@@ -143,8 +142,13 @@
 
       <!-- CHAT -->
       <section class="view" id="view-chat">
-        <div class="view-head">
-          <div><h2>Chat</h2><p class="muted" id="chatState" role="status">Chat is starting up…</p></div>
+        <div class="view-head slim">
+          <div class="seg group" data-group="server" role="navigation" aria-label="Server pages">
+            <button data-view="chat" style="--c:var(--violet)"><span>Chat</span><i class="nav-dot" id="chatDot" aria-label="New messages" hidden></i></button>
+            <button data-view="bounties" style="--c:var(--berry)"><span>Bounties</span></button>
+            <button data-view="graves" style="--c:var(--mint)"><span>Graves</span><i class="nav-dot" id="graveDot" aria-label="Your things are still out there" hidden></i></button>
+          </div>
+          <h2 class="sr">Chat</h2><p class="muted" id="chatState" role="status">Chat is starting up…</p>
           <div class="row">
             <button class="btn" id="chatLogin" hidden>Sign in with Microsoft</button>
             <button class="btn ghost" id="chatRetry" hidden>Try again</button>
@@ -167,10 +171,90 @@
         </div>
       </section>
 
+      <!-- BOUNTIES -->
+      <section class="view" id="view-bounties">
+        <div class="view-head slim">
+          <h2 class="sr">Bounties</h2><p class="muted" id="bountyState" role="status">Waiting for the server…</p>
+          <button class="btn" id="postOpen" aria-expanded="false" aria-controls="postForm">Post a bounty</button>
+        </div>
+        <div class="bounties">
+          <ul class="posters" id="bountyOpen" aria-label="Wanted"></ul>
+          <aside class="card claims" id="claims">
+            <h3>Claimed</h3>
+            <ul id="bountyClaimed"></ul>
+            <details class="bounty-help">
+              <summary>In-game commands</summary>
+              <p>To post one without the launcher, hold the reward in your hand and type:</p>
+              <code>/bounty kill Nova</code>
+              <code>/bounty fetch emerald 5</code>
+              <code>/bounty loot Nova elytra</code>
+              <code>/bounty task Burn down Nova's house</code>
+              <p>To stay anonymous, start with this. Nobody sees who posted it or who did it:</p>
+              <code>/bounty anonymous kill Nova</code>
+              <p>Done one? <code>/bounty claim 5</code></p>
+              <p>Want yours back? <code>/bounty cancel 5</code></p>
+            </details>
+          </aside>
+          <div class="card post" id="bountyOne" role="region" aria-label="One bounty" hidden>
+            <button class="btn ghost" id="bountyBack">Back</button>
+            <div class="post-body">
+              <div id="bountyFacts"></div>
+              <form id="proofForm" hidden>
+                <h4 id="proofTitle">Done it?</h4>
+                <label class="lbl" for="proofNote">Say how</label>
+                <input class="input" id="proofNote" maxlength="200" autocomplete="off" />
+                <span class="lbl" id="proofShotsLbl">A screenshot, if you have one</span>
+                <div class="thumbs" id="proofShots" role="group" aria-labelledby="proofShotsLbl"></div>
+                <p class="muted small" id="proofWarn"></p>
+                <p class="post-note bad" id="proofError" role="alert"></p>
+                <button class="btn" id="proofGo">I've done it</button>
+              </form>
+            </div>
+          </div>
+          <form class="card post" id="postForm" aria-label="Post a bounty" hidden>
+            <div class="post-body">
+              <div class="seg" id="postKind" role="group" aria-label="What kind">
+                <button type="button" data-kind="KILL" class="active">Kill</button><button type="button" data-kind="FETCH">Fetch</button><button type="button" data-kind="LOOT">Loot</button><button type="button" data-kind="TASK">Job</button>
+              </div>
+              <div data-needs="target"><label class="lbl" for="postTarget">Who</label><select class="input" id="postTarget"></select></div>
+              <div data-needs="item">
+                <label class="lbl" for="postItem" id="postItemLbl">Which item</label>
+                <div class="post-row"><input class="input" id="postItem" placeholder="Emerald" maxlength="60" autocomplete="off" /><input class="input num" id="postCount" type="number" min="1" max="2304" value="1" aria-label="How many" /></div>
+                <div class="picks" id="postFound" aria-live="polite"></div>
+              </div>
+              <div data-needs="what"><label class="lbl" for="postWhat">What needs doing</label><input class="input" id="postWhat" maxlength="120" placeholder="Burn down Nova's house" /></div>
+              <div id="postRewardBox" hidden><span class="lbl" id="postRewardLbl">Your reward</span><div class="picks" id="postRewards" role="group" aria-labelledby="postRewardLbl"></div></div>
+              <div class="post-row" id="postAmountBox" hidden><label for="postAmount">Offer</label><input class="input num" id="postAmount" type="number" min="1" value="1" /><span class="muted" id="postOf"></span></div>
+              <label class="toggle"><input type="checkbox" id="postAnon" /><span></span>Anonymous</label>
+              <p class="muted small">Nobody sees who posted it or who did it.</p>
+            </div>
+            <p class="post-note" id="postState" role="status"></p>
+            <p class="post-note bad" id="postError" role="alert"></p>
+            <button class="btn" id="postGo" disabled>Post it</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- GRAVES -->
+      <section class="view" id="view-graves">
+        <div class="view-head slim">
+          <h2 class="sr">Graveyard</h2><p class="muted" id="graveState" role="status">Waiting for the server…</p>
+        </div>
+        <div class="runs" id="runs" aria-label="Your corpse runs" hidden></div>
+        <div class="graves">
+          <div class="yard" id="yard"></div>
+          <aside class="card epitaph" id="epitaph" hidden></aside>
+        </div>
+      </section>
+
       <!-- SKIN -->
       <section class="view" id="view-skin">
-        <div class="view-head">
-          <div><h2>Skin</h2><p class="muted">What you wear in game and by the campfire.</p></div>
+        <div class="view-head slim">
+          <div class="seg group" data-group="you" role="navigation" aria-label="Your pages">
+            <button data-view="skin" style="--c:var(--amber)"><span>Skin</span></button>
+            <button data-view="shots" style="--c:var(--sky)"><span>Gallery</span></button>
+          </div>
+          <h2 class="sr">Skin</h2><p class="muted">What you wear in game and by the campfire.</p>
         </div>
         <div class="empty" id="skinSignIn" hidden>Sign in with Microsoft to change your skin.<br><br><button class="btn" id="skinLogin">Sign in with Microsoft</button></div>
         <div class="skin-scroll">
@@ -205,18 +289,13 @@
 
       <!-- MODS -->
       <section class="view" id="view-mods">
-        <div class="view-head">
-          <div>
-            <h2>Mods & Extras</h2>
-            <p class="muted">Client-side add-ons live outside the pack, so modpack updates never wipe them.</p>
-          </div>
+        <h2 class="sr">Mods and extras</h2>
+        <div class="subtabs">
           <div class="seg" id="typeSeg">
             <button class="active" data-type="mod" style="--c:var(--lime)">Mods</button>
-            <button data-type="resourcepack" style="--c:var(--violet)">Resource Packs</button>
+            <button data-type="resourcepack" style="--c:var(--violet)">Resource packs</button>
             <button data-type="shader" style="--c:var(--berry)">Shaders</button>
           </div>
-        </div>
-        <div class="subtabs">
           <button class="active" data-sub="installed">Installed</button>
           <button data-sub="browse">Browse Modrinth</button>
           <div class="grow"></div>
@@ -230,6 +309,7 @@
             <summary><span><svg class="i"><use href="#i-lock"/></svg> In the modpack</span><span class="count" id="packModsCount">0</span></summary>
             <div class="list compact" id="packModsList"></div>
           </details>
+          <p class="muted small mods-note">What you add here lives outside the pack, so modpack updates never wipe it.</p>
         </div>
 
         <div class="sub" id="sub-browse">
@@ -251,8 +331,8 @@
 
       <!-- SCREENSHOTS -->
       <section class="view" id="view-shots">
-        <div class="view-head">
-          <div><h2>Gallery</h2><p class="muted">Every moment of your year. Press F2 in-game to capture one.</p></div>
+        <div class="view-head slim">
+          <h2 class="sr">Gallery</h2><p class="muted">Every moment of your year. Press F2 in-game to capture one.</p>
           <button class="btn ghost" data-open="screenshots">Open folder</button>
         </div>
         <div class="shots" id="shotsGrid"></div>
@@ -260,8 +340,8 @@
 
       <!-- CONSOLE -->
       <section class="view" id="view-console">
-        <div class="view-head">
-          <div><h2>Console</h2><p class="muted">Live game output. Handy when something breaks.</p></div>
+        <div class="view-head slim">
+          <h2 class="sr">Console</h2><p class="muted">Live game output. Handy when something breaks.</p>
           <div class="row">
             <input id="logFilter" class="input sm" placeholder="Filter…" />
             <button class="btn ghost" id="copyLog">Copy</button>
@@ -274,7 +354,12 @@
 
       <!-- SETTINGS -->
       <section class="view" id="view-settings">
-        <div class="view-head"><div><h2>Settings</h2><p class="muted">Memory, game window, Java and appearance.</p></div></div>
+        <div class="view-head slim">
+          <div class="seg group" data-group="settings" role="navigation" aria-label="Settings pages">
+            <button data-view="settings" style="--c:var(--berry)"><span>Settings</span></button>
+            <button data-view="console" style="--c:var(--mint)"><span>Console</span></button>
+          </div>
+          <h2 class="sr">Settings</h2><p class="muted">Memory, game window, Java and appearance.</p></div>
         <div class="settings">
           <div class="card setting-card" style="--c:var(--lime)">
             <h3>Memory</h3>
@@ -382,6 +467,7 @@
   </div>
 
   <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot viewer"><img id="lightImg" alt="" /><div class="lb-actions"><button class="btn ghost" id="lbOpen">Open</button><button class="btn danger" id="lbDelete">Delete</button><button class="btn" id="lbClose">Close</button></div></div>
+  <div class="lightbox" id="proofBox" role="dialog" aria-modal="true" aria-label="Proof"><img id="proofBig" alt="Proof, larger" /><div class="lb-actions"><button class="btn" id="proofClose">Close</button></div></div>
   <div class="egg" id="egg" hidden><video id="eggVideo" src="egg.mp4" preload="none" playsinline></video><button class="btn ghost" id="eggClose">Close</button></div>
   <div class="toasts" id="toasts"></div>
 
@@ -390,6 +476,10 @@
   <script src="lobby.js"></script>
   <script src="skin.js"></script>
   <script src="chat.js"></script>
+  <script src="bounties.js"></script>
+  <script src="postbounty.js"></script>
+  <script src="stones.js"></script>
+  <script src="graves.js"></script>
   <script type="module" src="camp/camp.mjs"></script>
   <script type="module" src="camp/skinview.mjs"></script>
 </body>

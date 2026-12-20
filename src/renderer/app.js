@@ -1,5 +1,5 @@
-const $ = s => document.querySelector(s);
-const $$ = s => [...document.querySelectorAll(s)];
+const $ = (s, within = document) => within.querySelector(s);
+const $$ = (s, within = document) => [...within.querySelectorAll(s)];
 const api = window.nova;
 // Main-process errors arrive as "[kind] message" (kinds: offline, unpublished, signedout, expired, download).
 const call = async (...a) => {
@@ -137,18 +137,50 @@ function tween(el, to, fmt = v => Math.round(v)) {
 }
 
 // ───────────── navigation ─────────────
+// Some sidebar buttons hold a group of pages. The group's tabs (.seg.group) sit in the head of
+// whichever of its pages is open.
+const lastIn = {}; // group -> the page it opens on
+$$('.seg.group').forEach(seg => {
+  lastIn[seg.dataset.group] = $('button', seg).dataset.view;
+  $$('button', seg).forEach(b => b.onclick = () => { show(b.dataset.view); eggTap(b.dataset.view); });
+});
+
 function show(view) {
   if ($('#view-' + view).classList.contains('active')) return;
-  $$('.nav').forEach(n => n.classList.toggle('active', n.dataset.view === view));
+  const tab = $(`.seg.group [data-view="${view}"]`), seg = tab?.parentElement, group = seg?.dataset.group;
+  const nav = $(group ? `.nav[data-group="${group}"]` : `.nav[data-view="${view}"]`);
+  const mark = (b, on) => { b.classList.toggle('active', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); };
+  $$('.nav').forEach(n => mark(n, n === nav));
   $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + view));
+  if (seg) {
+    lastIn[group] = view;
+    $$('button', seg).forEach(b => mark(b, b === tab));
+    const focused = seg.contains(document.activeElement);
+    $('#view-' + view + ' .view-head').prepend(seg);
+    if (focused) tab.focus(); // moving it drops the focus
+  }
   placeAll();
-  $('#crumb').textContent = $(`.nav[data-view="${view}"] span`).textContent;
+  $('#crumb').textContent = $('span', nav).textContent + (tab && $('span', tab).textContent !== $('span', nav).textContent ? ' › ' + $('span', tab).textContent : '');
   if (view === 'mods') refreshMods();
   if (view === 'shots') refreshShots();
   if (view === 'console') scrollConsole(true);
   dispatchEvent(new CustomEvent('view', { detail: view }));
 }
-$$('.nav').forEach(n => n.onclick = () => { show(n.dataset.view); eggTap(n.dataset.view); });
+$$('.nav').forEach(n => n.onclick = () => {
+  if (n.dataset.group) show(lastIn[n.dataset.group]);
+  else { show(n.dataset.view); eggTap(n.dataset.view); }
+});
+
+/** The dot on a page's tab, and on the sidebar button that tab is behind. */
+function badge(id, on) {
+  const dot = $(id), seg = dot.closest('.seg');
+  dot.hidden = !on;
+  $(`.nav[data-group="${seg.dataset.group}"] .nav-dot`).hidden = !$('.nav-dot:not([hidden])', seg);
+}
+
+// the folder list on Home closes like a menu
+document.addEventListener('click', e => { if (!e.target.closest('#folders summary')) $('#folders').open = false; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#folders').open = false; });
 
 // Easter egg: Home, Home, Home, Console within 5 seconds plays a video.
 const EGG = 'home,home,home,console';
@@ -793,6 +825,7 @@ let repo = '';
   await initSettings();
   await initUpdates();
   slider($('#typeSeg'), 'button');
+  $$('.seg.group').forEach(seg => slider(seg, 'button'));
   slider($('.subtabs'), '[data-sub]', 'line');
   $$('#typeSeg button, .subtabs [data-sub]').forEach(b => b.addEventListener('click', () => requestAnimationFrame(placeAll)));
   renderAccount();
